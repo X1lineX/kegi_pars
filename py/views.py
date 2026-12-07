@@ -12,7 +12,15 @@ sost_zad = {
     'only_unsolved': False,
     'page': 1,
     'per_page': 15,
+    'total': 0,
     'tasks': [],
+    'loading': False,
+    'info': ''
+}
+
+sost_arh = {
+    'years': sample_data.arhiv,
+    'loaded': False,
     'loading': False,
     'info': ''
 }
@@ -111,23 +119,6 @@ def risovat_glavnuyu():
         '</div><div class="number-chips">' + ''.join(chips) + '</div></div>'
     )
 
-def filtr_zadach():
-    res = []
-    for t in sost_zad['tasks']:
-        if sost_zad['diff'] != 'all' and str(t['difficulty']) != str(sost_zad['diff']):
-            continue
-        if sost_zad['only_files'] and not t['files']:
-            continue
-        if sost_zad['only_unsolved'] and storage.resh_li(t['taskId']):
-            continue
-        if sost_zad['search_txt']:
-            q = sost_zad['search_txt'].lower()
-            s = (str(t['taskId']) + ' ' + t['comment'] + ' ' + t['text']).lower()
-            if q not in s:
-                continue
-        res.append(t)
-    return res
-
 def kartochka_zadachi(t):
     tid = str(t['taskId'])
     resh = storage.resh_li(tid)
@@ -180,12 +171,14 @@ def kartochka_zadachi(t):
     )
 
 def risovat_zadachi():
-    spisok = filtr_zadach()
-    vsego_str = max(1, (len(spisok) + sost_zad['per_page'] - 1) // sost_zad['per_page'])
-    if sost_zad['page'] > vsego_str:
-        sost_zad['page'] = vsego_str
-    st = (sost_zad['page'] - 1) * sost_zad['per_page']
-    kusok = spisok[st:st + sost_zad['per_page']]
+    spisok = []
+    for t in sost_zad['tasks']:
+        if sost_zad['only_unsolved'] and storage.resh_li(t['taskId']):
+            continue
+        spisok.append(t)
+
+    vsego = max(len(spisok), int(sost_zad.get('total', 0)))
+    vsego_str = max(1, (vsego + sost_zad['per_page'] - 1) // sost_zad['per_page'])
 
     opts = []
     for num, nazv in config.nomera:
@@ -212,7 +205,8 @@ def risovat_zadachi():
         '<option value="2" ' + ('selected' if sost_zad['diff'] == '2' else '') + '>Сложный</option>'
         '</select></div>'
         '<div class="filter-field"><label for="taskTextFilter">Фильтр по источнику/тексту</label>'
-        '<input id="taskTextFilter" type="text" class="kege-input" placeholder="Шастин, ЕГКР..." value="' + parser.ekr(sost_zad['search_txt']) + '"/></div>'
+        '<div style="display:flex;gap:6px;"><input id="taskTextFilter" type="text" class="kege-input" placeholder="Шастин, ЕГКР..." value="' + parser.ekr(sost_zad['search_txt']) + '"/>'
+        '<button class="btn" id="taskFilterApplyBtn">ОК</button></div></div>'
         '</div>'
         '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;">'
         '<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;">'
@@ -225,52 +219,56 @@ def risovat_zadachi():
     )
 
     if sost_zad['loading']:
-        return top + '<div class="kege-card" style="text-align:center;padding:42px;"><div class="spinner"></div><div style="margin-top:10px;color:var(--text-muted);">Парсим задания № ' + str(sost_zad['number']) + ' с kompege.ru...</div></div>'
+        return top + '<div class="kege-card" style="text-align:center;padding:42px;"><div class="spinner"></div><div style="margin-top:10px;color:var(--text-muted);">Загружаем задания № ' + str(sost_zad['number']) + ' (стр. ' + str(sost_zad['page']) + ')...</div></div>'
 
-    if not kusok:
+    if not spisok:
         return top + '<div class="kege-card" style="text-align:center;padding:34px;color:var(--text-muted);">Заданий по выбранным фильтрам не найдено.</div>'
 
-    cards = ''.join([kartochka_zadachi(x) for x in kusok])
+    cards = ''.join([kartochka_zadachi(x) for x in spisok])
     pag = ''
     if vsego_str > 1:
         pag = (
             '<div style="display:flex;justify-content:center;align-items:center;gap:10px;margin-top:18px;">'
             '<button class="btn btn-sm" id="prevPageBtn" ' + ('disabled' if sost_zad['page'] <= 1 else '') + '>← Назад</button>'
-            '<span style="font-size:13.5px;">Страница <b>' + str(sost_zad['page']) + '</b> из <b>' + str(vsego_str) + '</b> (всего ' + str(len(spisok)) + ')</span>'
+            '<span style="font-size:13.5px;">Страница <b>' + str(sost_zad['page']) + '</b> из <b>' + str(vsego_str) + '</b> (всего ' + str(vsego) + ')</span>'
             '<button class="btn btn-sm" id="nextPageBtn" ' + ('disabled' if sost_zad['page'] >= vsego_str else '') + '>Вперёд →</button></div>'
         )
     return top + '<div>' + cards + '</div>' + pag
 
 def risovat_varianty():
     sv = storage.dai_solved().get('solvedVariants', {})
-    bloki = []
-    for yr in sample_data.arhiv:
-        gs = []
-        for g in yr['groups']:
-            its = []
-            for v in g['items']:
-                r = sv.get(str(v['kim']))
-                sl = config.slozhnost.get(v['level'], 'Базовый')
-                rb = '<div class="solved-badge" style="margin-top:6px;">✓ решено (' + str(r['test']) + ' / 100)</div>' if r else ''
-                its.append(
-                    '<div class="variant-item-card"><div>'
-                    '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:6px;">'
-                    '<span class="diff-badge diff-' + str(v['level']) + '">' + sl + '</span><span class="news-date">' + v['date'] + '</span></div>'
-                    '<div style="font-weight:600;font-size:15px;margin-bottom:4px;">' + parser.ekr(v['title']) + '</div>'
-                    '<div style="font-size:12.5px;color:var(--text-muted);font-family:\'JetBrains Mono\',monospace;">КИМ № ' + v['kim'] + '</div>' + rb +
-                    '</div><div style="display:flex;gap:8px;">'
-                    '<button class="btn btn-primary btn-sm" style="flex:1;" data-open-kim="' + v['kim'] + '">Открыть в станции</button>'
-                    '<a class="btn btn-sm" href="https://kompege.ru/variant?kim=' + v['kim'] + '" target="_blank" rel="noopener">↗</a></div></div>'
-                )
-            gs.append('<div style="margin-bottom:14px;"><div style="font-weight:600;color:var(--text-muted);margin-bottom:10px;font-size:14px;">' + parser.ekr(g['title']) + '</div><div class="archive-grid">' + ''.join(its) + '</div></div>')
-        bloki.append('<section class="archive-year-block"><h2 class="archive-year-title">' + parser.ekr(yr['year']) + '</h2>' + ''.join(gs) + '</section>')
-
-    return (
-        '<div class="kege-card"><h1 class="kege-title">Варианты КЕГЭ</h1>'
-        '<p class="kege-subtitle">Открывайте официальные и авторские варианты по номеру КИМ с kompege.ru в точном эмуляторе станции КЕГЭ.</p>'
-        '<div class="kim-launch-box"><input type="text" id="varKimInput" class="kege-input" placeholder="Введите номер КИМ (например, 25203213)"/>'
-        '<button class="btn btn-primary" id="varKimBtn">Открыть КИМ</button></div></div>' + ''.join(bloki)
+    top = (
+        '<div class="kege-card">'
+        '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">'
+        '<h1 class="kege-title" style="margin:0;">Варианты КЕГЭ</h1>'
+        '<button class="btn btn-sm" id="btnRefreshArchive">↻ Обновить список с kompege.ru</button></div>'
+        '<div class="kim-launch-box"><input type="text" id="varKimInput" class="kege-input" placeholder="Введите любой номер КИМ с kompege.ru (например, 25203213)"/>'
+        '<button class="btn btn-primary" id="varKimBtn">Открыть КИМ</button></div>'
+        + ('<div style="margin-top:10px;font-size:13px;color:var(--text-muted);">' + parser.ekr(sost_arh['info']) + '</div>' if sost_arh['info'] else '') +
+        '</div>'
     )
+
+    if sost_arh['loading']:
+        return top + '<div class="kege-card" style="text-align:center;padding:38px;"><div class="spinner"></div><div style="margin-top:10px;color:var(--text-muted);">Парсим все варианты с kompege.ru/archive...</div></div>'
+
+    bloki = []
+    for yr in sost_arh['years']:
+        gs = []
+        for g in yr.get('groups', []):
+            pills = []
+            for v in g.get('items', []):
+                kim = str(v.get('kim', ''))
+                r = sv.get(kim)
+                cls = 'var-pill-btn is-done' if r else 'var-pill-btn'
+                m = (' · ' + str(r['test']) + 'б') if r else ''
+                pills.append(
+                    '<button class="' + cls + '" data-open-kim="' + parser.ekr(kim) + '" title="КИМ № ' + parser.ekr(kim) + '">'
+                    + parser.ekr(v.get('title', 'Вариант')) + m + '</button>'
+                )
+            gs.append('<div class="archive-group-title">' + parser.ekr(g.get('title', '')) + '</div><div class="var-pill-row">' + ''.join(pills) + '</div>')
+        bloki.append('<div class="kege-card"><h2 class="archive-year-center" style="margin-top:4px;">' + parser.ekr(yr.get('year', '')) + '</h2>' + ''.join(gs) + '</div>')
+
+    return top + ''.join(bloki)
 
 def poschitat_itog():
     perv = 0

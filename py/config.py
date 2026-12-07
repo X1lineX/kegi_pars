@@ -1,5 +1,5 @@
 sait = 'https://kompege.ru'
-gas_url_def = 'https://script.google.com/macros/s/AKfycbzVmMbHHI-mDyx1JRQ4f0vydyE6tCgw6oVk_aE1JiZ4H6qGJAnbJTHw7jqHGBBhn25_Cg/exec'
+gas_url_def = ''
 enable_auth = False
 
 papki = {

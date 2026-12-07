@@ -919,3 +919,46 @@ a:hover {
 }
 .row-ok { background: var(--success-bg); }
 .row-err { background: var(--danger-bg); }
+
+.archive-year-center {
+  text-align: center;
+  font-size: 24px;
+  font-weight: 700;
+  margin: 24px 0 14px;
+  color: var(--text);
+}
+.archive-group-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 14px 0 8px;
+}
+.var-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.var-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.14s;
+}
+.var-pill-btn:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.var-pill-btn.is-done {
+  border-color: var(--success);
+  background: var(--success-bg);
+  color: var(--success);
+}

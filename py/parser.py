@@ -1,3 +1,5 @@
+import asyncio
+import json
 import config
 import storage
 import cloud
@@ -31,53 +33,31 @@ def poln_url(s):
 
 def ekr(s):
     a = str(s if s is not None else '')
-    a = a.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
-    return a
+    return a.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;').replace('"', '&quot;')
 
 def norm_html(html):
     if not html:
         return '<p class="kege-subtitle">Текст задания отсутствует.</p>'
     s = str(html)
-    while '<script' in s.lower():
-        a = s.lower().find('<script')
-        b = s.lower().find('</script>', a)
+    low = s.lower()
+    while '<script' in low:
+        a = low.find('<script')
+        b = low.find('</script>', a)
         if b == -1:
             s = s[:a]
             break
         s = s[:a] + s[b + 9:]
+        low = s.lower()
 
-    if document is None:
-        return s
+    s = s.replace('src="/', 'src="' + config.sait + '/')
+    s = s.replace("src='/", "src='" + config.sait + '/')
+    s = s.replace('href="/', 'target="_blank" rel="noopener" href="' + config.sait + '/')
+    s = s.replace("href='/", "target='_blank' rel='noopener' href='" + config.sait + '/')
 
-    tpl = document.createElement('template')
-    tpl.innerHTML = s
-    frag = tpl.content
     inv = bool(storage.dai_nastr().get('invertDarkImages', True))
-
-    imgs = frag.querySelectorAll('img')
-    for i in range(imgs.length):
-        img = imgs.item(i)
-        src = img.getAttribute('src') or img.getAttribute('data-src') or ''
-        if src:
-            img.setAttribute('src', poln_url(src))
-        img.setAttribute('loading', 'lazy')
-        img.setAttribute('referrerpolicy', 'no-referrer')
-        img.setAttribute('data-lightbox', '1')
-        if inv and not str(src).startswith('data:image/svg+xml'):
-            img.classList.add('invert-dark')
-
-    links = frag.querySelectorAll('a')
-    for i in range(links.length):
-        ln = links.item(i)
-        hr = ln.getAttribute('href') or ''
-        if hr and not str(hr).startswith('#'):
-            ln.setAttribute('href', poln_url(hr))
-            ln.setAttribute('target', '_blank')
-            ln.setAttribute('rel', 'noopener noreferrer')
-
-    w = document.createElement('div')
-    w.appendChild(frag)
-    return str(w.innerHTML)
+    cls = ' class="invert-dark"' if inv else ''
+    s = s.replace('<img ', '<img data-lightbox="1" loading="lazy" referrerpolicy="no-referrer"' + cls + ' ')
+    return s
 
 def norm_zadacha(raw, def_num=1):
     if not isinstance(raw, dict):
@@ -346,6 +326,39 @@ def render_math(root):
                     res += '\\(' + parts[j]
             el.innerHTML = res
 
+async def fetch_json_safe(url, sec=12):
+    if fetch is None:
+        raise Exception('fetch nedostupen')
+    r = await asyncio.wait_for(fetch(url), sec)
+    if not r.ok:
+        raise Exception('HTTP ' + str(r.status))
+    txt = str(await asyncio.wait_for(r.text(), sec))
+    return json.loads(txt)
+
+def filtr_kusok(raw, num, page, limit, diff, only_files, q):
+    filtr = []
+    ql = str(q or '').lower().strip()
+    for a in raw:
+        if not isinstance(a, dict):
+            continue
+        if diff != 'all' and str(a.get('difficulty')) != str(diff):
+            continue
+        if only_files and not a.get('files'):
+            continue
+        if ql:
+            s = (str(a.get('taskId', '')) + ' ' + str(a.get('comment', '')) + ' ' + str(a.get('text', ''))).lower()
+            if ql not in s:
+                continue
+        filtr.append(a)
+    st = (int(page) - 1) * int(limit)
+    kusok = filtr[st:st + int(limit)]
+    sp = []
+    for x in kusok:
+        z = norm_zadacha(x, num)
+        if z:
+            sp.append(z)
+    return sp, len(filtr)
+
 async def zapros_api(put):
     global rezhim
     k = 'api:' + put
@@ -356,65 +369,134 @@ async def zapros_api(put):
     full = config.sait + put
     gas = cloud.dai_url()
 
+    if fetch is not None:
+        try:
+            d = await fetch_json_safe(full, 5)
+            rezhim = 'direct'
+            storage.pishi_kesh(k, d)
+            return d
+        except Exception:
+            pass
+
     if gas and fetch is not None:
         try:
-            r = await fetch(gas + '?action=proxy_api&endpoint=' + cloud.zakod(put))
-            if r.ok:
-                d = await r.json()
-                if isinstance(d, dict) and d.get('ok') and 'data' in d:
-                    rezhim = 'gas_proxy'
-                    storage.pishi_kesh(k, d['data'])
-                    return d['data']
+            d = await fetch_json_safe(gas + '?action=proxy_api&endpoint=' + cloud.zakod(put), 18)
+            if isinstance(d, dict) and d.get('ok') and 'data' in d:
+                rezhim = 'gas_proxy'
+                storage.pishi_kesh(k, d['data'])
+                return d['data']
         except Exception:
             pass
 
     if fetch is not None:
-        try:
-            r = await fetch(full)
-            if r.ok:
-                d = await r.json()
-                rezhim = 'direct'
-                storage.pishi_kesh(k, d)
-                return d
-        except Exception:
-            pass
-
         proksi = [
             'https://api.allorigins.win/raw?url=' + cloud.zakod(full),
             'https://corsproxy.io/?' + cloud.zakod(full)
         ]
         for u in proksi:
             try:
-                r = await fetch(u)
-                if r.ok:
-                    d = await r.json()
-                    rezhim = 'cors_relay'
-                    storage.pishi_kesh(k, d)
-                    return d
+                d = await fetch_json_safe(u, 8)
+                rezhim = 'cors_relay'
+                storage.pishi_kesh(k, d)
+                return d
             except Exception:
                 pass
 
     rezhim = 'offline'
-    raise Exception('Нет связи с kompege.ru. Подключите Google Apps Script прокси.')
+    raise Exception('Нет связи с kompege.ru.')
 
-async def zagruzit_nomer(n):
-    k = int(n)
-    try:
-        raw = await zapros_api('/api/v1/task/number/' + str(k))
-        spisok = []
-        if isinstance(raw, list):
-            for x in raw:
-                z = norm_zadacha(x, k)
-                if z:
-                    spisok.append(z)
-        return {'live': True, 'mode': rezhim, 'tasks': spisok}
-    except Exception as err:
-        spisok = []
-        for x in sample_data.po_nomeru(k):
-            z = norm_zadacha(x, k)
-            if z:
-                spisok.append(z)
-        return {'live': False, 'mode': 'offline', 'error': str(err), 'tasks': spisok}
+async def zagruzit_stranicu(n, page=1, limit=15, diff='all', only_files=False, q='', refresh=False):
+    global rezhim
+    num = int(n)
+    ck = 'static_num_' + str(num)
+
+    if not refresh:
+        c = storage.dai_kesh(ck)
+        if isinstance(c, list):
+            sp, tot = filtr_kusok(c, num, page, limit, diff, only_files, q)
+            return {'live': True, 'mode': 'local_data', 'total': tot, 'tasks': sp}
+
+        if fetch is not None:
+            try:
+                d = await fetch_json_safe('./data/num_' + str(num) + '.json', 4)
+                if isinstance(d, list) and len(d) > 0:
+                    rezhim = 'direct'
+                    storage.pishi_kesh(ck, d)
+                    sp, tot = filtr_kusok(d, num, page, limit, diff, only_files, q)
+                    return {'live': True, 'mode': 'local_data', 'total': tot, 'tasks': sp}
+            except Exception:
+                pass
+
+    if fetch is not None:
+        try:
+            raw = await fetch_json_safe(config.sait + '/api/v1/task/number/' + str(num), 6)
+            if isinstance(raw, list) and len(raw) > 0:
+                rezhim = 'direct'
+                storage.pishi_kesh(ck, raw)
+                sp, tot = filtr_kusok(raw, num, page, limit, diff, only_files, q)
+                return {'live': True, 'mode': 'direct', 'total': tot, 'tasks': sp}
+        except Exception:
+            pass
+
+    gas = cloud.dai_url()
+    if gas and fetch is not None:
+        try:
+            u = (
+                gas + '?action=tasks_page&num=' + str(num) +
+                '&page=' + str(page) + '&limit=' + str(limit) +
+                '&diff=' + cloud.zakod(diff) +
+                '&files=' + ('1' if only_files else '0') +
+                '&q=' + cloud.zakod(q) +
+                '&refresh=' + ('1' if refresh else '0')
+            )
+            d = await fetch_json_safe(u, 20)
+            if isinstance(d, dict) and d.get('ok') and isinstance(d.get('tasks'), list):
+                rezhim = 'gas_proxy'
+                sp = []
+                for x in d['tasks']:
+                    z = norm_zadacha(x, num)
+                    if z:
+                        sp.append(z)
+                return {'live': True, 'mode': 'gas_proxy', 'total': int(d.get('total', len(sp))), 'tasks': sp}
+        except Exception:
+            pass
+
+    sp = []
+    for x in sample_data.po_nomeru(num):
+        z = norm_zadacha(x, num)
+        if z:
+            sp.append(z)
+    return {'live': False, 'mode': 'offline', 'total': len(sp), 'tasks': sp}
+
+async def zagruzit_arhiv(refresh=False):
+    global rezhim
+    k = 'archive_live'
+    if not refresh:
+        c = storage.dai_kesh(k)
+        if c:
+            return {'live': True, 'years': c}
+        if fetch is not None:
+            try:
+                d = await fetch_json_safe('./data/archive.json', 4)
+                if isinstance(d, list) and len(d) > 0:
+                    rezhim = 'direct'
+                    storage.pishi_kesh(k, d)
+                    return {'live': True, 'years': d}
+            except Exception:
+                pass
+
+    gas = cloud.dai_url()
+    if gas and fetch is not None:
+        try:
+            d = await fetch_json_safe(gas + '?action=get_archive&refresh=' + ('1' if refresh else '0'), 20)
+            if isinstance(d, dict) and d.get('ok') and isinstance(d.get('years'), list) and len(d['years']) > 0:
+                rezhim = 'gas_proxy'
+                storage.pishi_kesh(k, d['years'])
+                return {'live': True, 'years': d['years']}
+        except Exception:
+            pass
+
+    return {'live': False, 'years': sample_data.arhiv}
 
 async def zagruzit_id(tid):
     s = ''.join([c for c in str(tid) if c.isdigit()])
@@ -458,16 +540,16 @@ async def zagruzit_kim(kim):
         return {'live': False, 'mode': 'offline', 'error': str(err), 'kim': s, 'title': fb['title'], 'tasks': spisok}
 
 async def zagruzit_tekst_faila(f):
+    try:
+        r = await asyncio.wait_for(fetch(f['url']), 6)
+        if r.ok:
+            return str(await asyncio.wait_for(r.text(), 6))[:15000]
+    except Exception:
+        pass
     gas = cloud.dai_url()
     rp = f.get('rawPath', '')
     if gas and rp.startswith('/') and fetch is not None:
-        r = await fetch(gas + '?action=proxy_file&path=' + cloud.zakod(rp))
-        if r.ok:
-            d = await r.json()
-            if isinstance(d, dict) and d.get('ok') and d.get('textPreview') is not None:
-                return str(d['textPreview'])
-    r = await fetch(f['url'])
-    if not r.ok:
-        raise Exception('HTTP ' + str(r.status))
-    t = await r.text()
-    return str(t)[:15000]
+        d = await fetch_json_safe(gas + '?action=proxy_file&path=' + cloud.zakod(rp), 12)
+        if isinstance(d, dict) and d.get('ok') and d.get('textPreview') is not None:
+            return str(d['textPreview'])
+    raise Exception('Не удалось прочитать файл')

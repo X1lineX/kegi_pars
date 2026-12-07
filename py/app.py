@@ -10,7 +10,6 @@ import parser
 import views
 
 tek_ekran = 'home'
-timer_task = None
 
 def primenit_temu(t):
     document.documentElement.setAttribute('data-theme', t)
@@ -83,24 +82,62 @@ def pereiti(ekran, n=None):
             b.classList.remove('active')
     if ekran == 'tasks':
         if n is not None or not views.sost_zad['tasks']:
-            asyncio.create_task(zagruzit_zadachi_nom(n if n is not None else views.sost_zad['number']))
+            asyncio.create_task(zagruzit_zadachi_nom(n if n is not None else views.sost_zad['number'], 1))
             return
+    if ekran == 'variants' and not views.sost_arh['loaded']:
+        asyncio.create_task(zagruzit_arhiv_live(False))
+        return
     pererisovat()
     window.scrollTo(0, 0)
 
-async def zagruzit_zadachi_nom(n):
+async def zagruzit_arhiv_live(refresh=False):
+    views.sost_arh['loading'] = True
+    pererisovat()
+    try:
+        res = await parser.zagruzit_arhiv(refresh)
+        views.sost_arh['years'] = res['years']
+        views.sost_arh['loaded'] = True
+        vsego = 0
+        for y in res['years']:
+            for g in y.get('groups', []):
+                vsego += len(g.get('items', []))
+        if res['live']:
+            views.sost_arh['info'] = 'Загружено с kompege.ru/archive: ' + str(vsego) + ' вариантов'
+        else:
+            views.sost_arh['info'] = 'Показан базовый список (' + str(vsego) + '). Обновите Code.gs до v2.0 (Новое развёртывание / Новая версия), чтобы загрузились ВСЕ варианты с kompege.ru.'
+    except Exception as err:
+        views.sost_arh['info'] = 'Ошибка загрузки архива: ' + str(err)
+    views.sost_arh['loading'] = False
+    obnovit_status()
+    pererisovat()
+
+async def zagruzit_zadachi_nom(n, page=1, refresh=False):
     views.sost_zad['number'] = int(n)
-    views.sost_zad['page'] = 1
+    views.sost_zad['page'] = int(page)
     views.sost_zad['loading'] = True
     pererisovat()
-    res = await parser.zagruzit_nomer(n)
+    try:
+        res = await parser.zagruzit_stranicu(
+            views.sost_zad['number'],
+            page=views.sost_zad['page'],
+            limit=views.sost_zad['per_page'],
+            diff=views.sost_zad['diff'],
+            only_files=views.sost_zad['only_files'],
+            q=views.sost_zad['search_txt'],
+            refresh=refresh
+        )
+        views.sost_zad['tasks'] = res['tasks']
+        views.sost_zad['total'] = res.get('total', len(res['tasks']))
+        if res['live']:
+            m = 'через Google Apps Script' if res['mode'] == 'gas_proxy' else ('напрямую' if res['mode'] == 'direct' else 'через CORS-прокси')
+            views.sost_zad['info'] = 'Загружено с kompege.ru (' + m + '): найдено ' + str(views.sost_zad['total']) + ' задач'
+        else:
+            views.sost_zad['info'] = 'Оффлайн-демо (' + str(len(res['tasks'])) + ' задач). ' + str(res.get('error', ''))
+    except Exception as err:
+        views.sost_zad['tasks'] = []
+        views.sost_zad['total'] = 0
+        views.sost_zad['info'] = 'Ошибка парсинга: ' + str(err)
     views.sost_zad['loading'] = False
-    views.sost_zad['tasks'] = res['tasks']
-    if res['live']:
-        m = 'через Google Apps Script' if res['mode'] == 'gas_proxy' else ('напрямую' if res['mode'] == 'direct' else 'через CORS-прокси')
-        views.sost_zad['info'] = 'Загружено с kompege.ru (' + m + '): ' + str(len(res['tasks'])) + ' задач'
-    else:
-        views.sost_zad['info'] = 'Оффлайн-предпросмотр (' + str(len(res['tasks'])) + ' демо-задач). Подключите Google Apps Script прокси для всей базы.'
     obnovit_status()
     pererisovat()
 
@@ -110,9 +147,12 @@ async def zagruzit_zadachu_id(tid):
     try:
         res = await parser.zagruzit_id(tid)
         views.sost_zad['tasks'] = [res['task']] if res.get('task') else []
+        views.sost_zad['total'] = len(views.sost_zad['tasks'])
+        views.sost_zad['page'] = 1
         views.sost_zad['info'] = 'Задача № ' + str(tid) + (' загружена с kompege.ru' if res['live'] else ' из оффлайн-базы')
     except Exception as err:
         views.sost_zad['tasks'] = []
+        views.sost_zad['total'] = 0
         views.sost_zad['info'] = 'Ошибка поиска по ID: ' + str(err)
     views.sost_zad['loading'] = False
     obnovit_status()
@@ -145,11 +185,15 @@ async def otkrit_kim(kim):
     views.sost_st['idx'] = 0
     views.sost_st['sec'] = 3 * 3600 + 55 * 60
     pererisovat()
-    res = await parser.zagruzit_kim(kim)
+    try:
+        res = await parser.zagruzit_kim(kim)
+        views.sost_st['title'] = res['title']
+        views.sost_st['tasks'] = res['tasks']
+        views.sost_st['info'] = 'Загружено с kompege.ru' if res['live'] else 'Оффлайн-демо (проверьте GAS URL)'
+    except Exception as err:
+        views.sost_st['tasks'] = []
+        views.sost_st['info'] = 'Ошибка загрузки КИМ: ' + str(err)
     views.sost_st['loading'] = False
-    views.sost_st['title'] = res['title']
-    views.sost_st['tasks'] = res['tasks']
-    views.sost_st['info'] = 'Загружено с kompege.ru' if res['live'] else 'Оффлайн-демо (подключите GAS прокси для любого КИМ)'
     obnovit_status()
     pererisovat()
 
@@ -172,7 +216,6 @@ async def sinh_oblako():
         c = await cloud.spisok_dz()
         if isinstance(c, dict) and c.get('ok') and c.get('homework') is not None:
             storage.zadat_dz(c['homework'])
-        toast('Синхронизировано с Google Диском')
     except Exception:
         pass
 
@@ -214,7 +257,7 @@ async def proverit_gas():
     try:
         r = await cloud.ping()
         if isinstance(r, dict) and r.get('ok'):
-            out.textContent = '✓ Подключено к ' + str(r.get('service', 'GAS'))
+            out.textContent = '✓ Подключено к ' + str(r.get('service', 'GAS')) + ' v' + str(r.get('version', '1.0'))
             out.style.color = 'var(--success)'
             obnovit_status()
         else:
@@ -344,6 +387,9 @@ def obrab_klik(e):
         if v:
             asyncio.create_task(otkrit_kim(v))
         return
+    if eid == 'btnRefreshArchive':
+        asyncio.create_task(zagruzit_arhiv_live(True))
+        return
     if eid == 'stEmptyLaunch':
         v = str(document.getElementById('stEmptyKim').value).strip()
         if v:
@@ -357,7 +403,7 @@ def obrab_klik(e):
 
     cn = el.getAttribute('data-chip-num')
     if cn:
-        asyncio.create_task(zagruzit_zadachi_nom(int(cn)))
+        asyncio.create_task(zagruzit_zadachi_nom(int(cn), 1))
         return
 
     if eid == 'taskIdSearchBtn':
@@ -366,18 +412,21 @@ def obrab_klik(e):
         if v:
             asyncio.create_task(zagruzit_zadachu_id(v))
         return
+    if eid == 'taskFilterApplyBtn':
+        inp = document.getElementById('taskTextFilter')
+        views.sost_zad['search_txt'] = str(inp.value).strip() if inp else ''
+        asyncio.create_task(zagruzit_zadachi_nom(views.sost_zad['number'], 1))
+        return
     if eid == 'btnRefreshParse':
-        asyncio.create_task(zagruzit_zadachi_nom(views.sost_zad['number']))
+        asyncio.create_task(zagruzit_zadachi_nom(views.sost_zad['number'], 1, True))
         return
     if eid == 'prevPageBtn':
         if views.sost_zad['page'] > 1:
-            views.sost_zad['page'] -= 1
-            pererisovat()
+            asyncio.create_task(zagruzit_zadachi_nom(views.sost_zad['number'], views.sost_zad['page'] - 1))
             window.scrollTo(0, 0)
         return
     if eid == 'nextPageBtn':
-        views.sost_zad['page'] += 1
-        pererisovat()
+        asyncio.create_task(zagruzit_zadachi_nom(views.sost_zad['number'], views.sost_zad['page'] + 1))
         window.scrollTo(0, 0)
         return
 
@@ -576,27 +625,15 @@ def obrab_change(e):
         return
     eid = t.id or ''
     if eid == 'taskNumSelect':
-        asyncio.create_task(zagruzit_zadachi_nom(int(t.value)))
+        asyncio.create_task(zagruzit_zadachi_nom(int(t.value), 1))
     elif eid == 'taskDiffSelect':
         views.sost_zad['diff'] = str(t.value)
-        views.sost_zad['page'] = 1
-        pererisovat()
+        asyncio.create_task(zagruzit_zadachi_nom(views.sost_zad['number'], 1))
     elif eid == 'chkOnlyFiles':
         views.sost_zad['only_files'] = bool(t.checked)
-        views.sost_zad['page'] = 1
-        pererisovat()
+        asyncio.create_task(zagruzit_zadachi_nom(views.sost_zad['number'], 1))
     elif eid == 'chkOnlyUnsolved':
         views.sost_zad['only_unsolved'] = bool(t.checked)
-        views.sost_zad['page'] = 1
-        pererisovat()
-
-def obrab_input(e):
-    t = e.target
-    if not t:
-        return
-    if (t.id or '') == 'taskTextFilter':
-        views.sost_zad['search_txt'] = str(t.value)
-        views.sost_zad['page'] = 1
         pererisovat()
 
 def obrab_paste(e):
@@ -637,7 +674,6 @@ def start():
     obnovit_status()
     document.body.addEventListener('click', create_proxy(obrab_klik))
     document.body.addEventListener('change', create_proxy(obrab_change))
-    document.body.addEventListener('input', create_proxy(obrab_input))
     document.body.addEventListener('paste', create_proxy(obrab_paste))
     asyncio.create_task(zapustit_timer())
     if cloud.est_gas():

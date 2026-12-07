@@ -1,3 +1,4 @@
+import asyncio
 import json
 import storage
 
@@ -25,24 +26,27 @@ async def zapros_get(d):
     a = []
     for k in d:
         a.append(zakod(k) + '=' + zakod(d[k]))
-    r = await fetch(u + '?' + '&'.join(a))
+    r = await asyncio.wait_for(fetch(u + '?' + '&'.join(a)), 15)
     if not r.ok:
         raise Exception('HTTP ' + str(r.status))
-    return await r.json()
+    return json.loads(str(await asyncio.wait_for(r.text(), 15)))
 
 async def zapros_post(d):
     u = dai_url()
     if not u:
         raise Exception('net GAS url')
-    r = await fetch(
-        u,
-        method='POST',
-        headers={'Content-Type': 'text/plain;charset=utf-8'},
-        body=json.dumps(d)
+    r = await asyncio.wait_for(
+        fetch(
+            u,
+            method='POST',
+            headers={'Content-Type': 'text/plain;charset=utf-8'},
+            body=json.dumps(d)
+        ),
+        15
     )
     if not r.ok:
         raise Exception('HTTP ' + str(r.status))
-    return await r.json()
+    return json.loads(str(await asyncio.wait_for(r.text(), 15)))
 
 async def ping():
     return await zapros_get({'action': 'ping'})
