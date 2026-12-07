@@ -387,7 +387,7 @@ async def zapros_api(put):
             storage.pishi_kesh(k, d)
             return d
         except Exception as err:
-            log.oshibka('DIRECT FAIL ' + put + ': ' + str(err))
+            log.oshibka('DIRECT FAIL ' + put + ': ' + type(err).__name__ + ' ' + str(err))
 
     if gas and fetch is not None:
         try:
@@ -399,7 +399,7 @@ async def zapros_api(put):
                 return d['data']
             log.oshibka('GAS proxy_api bad response: ' + str(d)[:160])
         except Exception as err:
-            log.oshibka('GAS proxy_api FAIL ' + put + ': ' + str(err))
+            log.oshibka('GAS proxy_api FAIL ' + put + ': ' + type(err).__name__ + ' ' + str(err))
     else:
         log.info('GAS URL ne zadan (propusk)')
 
@@ -445,7 +445,7 @@ async def zagruzit_stranicu(n, page=1, limit=15, diff='all', only_files=False, q
                     log.ok('TASKS FROM STATIC data/: ' + str(len(sp)) + '/' + str(tot))
                     return {'live': True, 'mode': 'local_data', 'total': tot, 'tasks': sp}
             except Exception as err:
-                log.info('STATIC data/ miss num=' + str(num) + ': ' + str(err))
+                log.info('STATIC data/ miss num=' + str(num) + ': ' + type(err).__name__ + ' ' + str(err))
 
     if fetch is not None:
         try:

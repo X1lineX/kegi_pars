@@ -53,7 +53,7 @@ async def zapros_get(d):
         log.ok('GAS GET ok action=' + str(d.get('action', '')))
         return res
     except Exception as err:
-        log.oshibka('GAS GET fail action=' + str(d.get('action', '')) + ': ' + str(err))
+        log.oshibka('GAS GET fail action=' + str(d.get('action', '')) + ': ' + type(err).__name__ + ' ' + str(err))
         raise err
 
 async def zapros_post(d):
@@ -66,7 +66,7 @@ async def zapros_post(d):
         log.ok('GAS POST ok action=' + str(d.get('action', '')))
         return res
     except Exception as err:
-        log.oshibka('GAS POST fail action=' + str(d.get('action', '')) + ': ' + str(err))
+        log.oshibka('GAS POST fail action=' + str(d.get('action', '')) + ': ' + type(err).__name__ + ' ' + str(err))
         raise err
 
 async def ping():

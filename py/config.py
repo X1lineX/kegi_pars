@@ -1,4 +1,4 @@
-versiya = '1.0.3'
+versiya = '1.0.4'
 sait = 'https://kompege.ru'
 gas_url_def = 'https://script.google.com/macros/s/AKfycbzXaPEU13yea_2CkbDVrRTulfFUllSrVM0FSTM4k_iUIR_bjxPuXo2bDNFgvdXiICM4Sw/exec'
 enable_auth = False

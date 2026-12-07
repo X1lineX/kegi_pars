@@ -52,6 +52,44 @@ def chist_nazv(s):
         return ''
     return a
 
+def razobrat_json_arhiv(d):
+    if isinstance(d, dict):
+        for k in ('years', 'archive', 'variants', 'data', 'items'):
+            if k in d and isinstance(d[k], list):
+                d = d[k]
+                break
+    if not isinstance(d, list) or not d:
+        return []
+    if isinstance(d[0], dict) and 'groups' in d[0]:
+        return d
+
+    by_year = {}
+    for x in d:
+        if not isinstance(x, dict):
+            continue
+        kim = str(x.get('kim') or x.get('variantId') or x.get('id') or '').strip()
+        if not kim.isdigit() or len(kim) < 5:
+            continue
+        nazv = str(x.get('title') or x.get('name') or x.get('description') or ('Вариант ' + kim)).strip()
+        god = str(x.get('year') or x.get('academicYear') or 'Варианты КЕГЭ').strip()
+        if god.isdigit() or '/' in god:
+            if 'Варианты' not in god:
+                god = 'Варианты за ' + god + ' учебный год'
+        grp = str(x.get('group') or x.get('author') or x.get('category') or 'Открытые и авторские варианты').strip()
+        if god not in by_year:
+            by_year[god] = {}
+        if grp not in by_year[god]:
+            by_year[god][grp] = []
+        by_year[god][grp].append({'title': nazv, 'kim': kim})
+
+    res = []
+    for god in by_year:
+        gs = []
+        for grp in by_year[god]:
+            gs.append({'title': grp, 'items': by_year[god][grp]})
+        res.append({'year': god, 'groups': gs})
+    return res
+
 def naiti_varianty_v_bloke(gblk):
     items = []
     seen = set()
@@ -87,7 +125,7 @@ def vytashit_arhiv(txt):
     years = []
     for i in range(len(pos)):
         yr_title, st = pos[i]
-        en = pos[i + 1][1] if i + 1 < len(pos) else min(len(txt), st + 200000)
+        en = pos[i + 1][1] if i + 1 < len(pos) else min(len(txt), st + 220000)
         blk = txt[st:en]
         gpos = [(m.group(1).strip(), m.start()) for m in re.finditer(
             r'(Открытые пробники[^"\'`<>]{0,60}|Варианты от [^"\'`<>]{2,60}|Авторские варианты|Пробники [^"\'`<>]{2,60}|Статград[^"\'`<>]{0,40})',
@@ -108,26 +146,20 @@ def vytashit_arhiv(txt):
     return years
 
 def skachat_arhiv():
-    for put in ('/api/v1/archive', '/api/v1/variant/archive', '/api/v1/kim/archive', '/api/v1/variant/all'):
-        try:
-            t = skachat(put).strip()
-            if t.startswith('[') or t.startswith('{'):
-                d = json.loads(t)
-                if isinstance(d, list) and d and isinstance(d[0], dict) and 'groups' in d[0]:
-                    return d
-        except Exception:
-            pass
     try:
         html = skachat('/archive')
     except Exception:
         html = skachat('/')
+
     urls = []
     for m in re.finditer(r'["\'](/assets/[^"\']+\.js)["\']', html):
         if m.group(1) not in urls:
             urls.append(m.group(1))
+
     chunks = []
+    api_found = []
     i = 0
-    while i < len(urls) and i < 40:
+    while i < len(urls) and i < 45:
         try:
             c = skachat(urls[i])
             chunks.append((urls[i], c))
@@ -137,11 +169,40 @@ def skachat_arhiv():
                     u = '/assets/' + u[2:]
                 elif not u.startswith('/'):
                     u = '/assets/' + u
-                if u not in urls and len(urls) < 40:
+                if u not in urls and len(urls) < 45:
                     urls.append(u)
+            for m in re.finditer(r'(/api/v\d+/[a-zA-Z0-9_/\-]+)', c):
+                ep = m.group(1)
+                if ep not in api_found:
+                    api_found.append(ep)
         except Exception:
             pass
         i += 1
+
+    print('API endpoints found in JS:', api_found)
+
+    candidates = []
+    for ep in api_found:
+        low = ep.lower()
+        if any(w in low for w in ('archive', 'variant', 'kim', 'news')):
+            candidates.append(ep)
+    for ep in ('/api/v1/archive', '/api/v1/variant/archive', '/api/v1/variant/list', '/api/v1/variant/kim', '/api/v1/kim/archive'):
+        if ep not in candidates:
+            candidates.append(ep)
+
+    for ep in candidates:
+        try:
+            t = skachat(ep).strip()
+            if t.startswith('[') or t.startswith('{'):
+                d = json.loads(t)
+                res = razobrat_json_arhiv(d)
+                cnt = sum(len(g['items']) for y in res for g in y['groups'])
+                if cnt >= 5:
+                    print('Arhiv iz API ' + ep + ': ' + str(cnt) + ' variantov')
+                    return res
+        except Exception:
+            pass
+
     best = []
     best_cnt = 0
     for u, c in chunks:
@@ -151,7 +212,7 @@ def skachat_arhiv():
             if cnt > best_cnt:
                 best = res
                 best_cnt = cnt
-                print('Nashli arhiv v ' + u + ': ' + str(cnt) + ' variantov')
+                print('Arhiv iz JS ' + u + ': ' + str(cnt) + ' variantov')
     return best
 
 def main():
@@ -177,7 +238,7 @@ def main():
             k = sum(len(g['items']) for y in arh for g in y['groups'])
             print('Arhiv sohranen: ' + str(k) + ' variantov')
         else:
-            print('Arhiv ne naiden v JS')
+            print('Arhiv ne naiden')
     except Exception as err:
         print('Oshibka arhiva: ' + str(err))
 
