@@ -1,3 +1,4 @@
+versiya = '1.0.0'
 sait = 'https://kompege.ru'
 gas_url_def = ''
 enable_auth = False

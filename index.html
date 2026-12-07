@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>КЕГЭ — Парсер и тренажёр станции КЕГЭ (Python)</title>
+  <title>КЕГЭ — Тренажёр ЕГЭ по информатике</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
@@ -19,7 +19,7 @@
     <div class="kege-header-inner">
       <div class="kege-brand" id="brandHomeBtn" title="На главную">
         <span class="kege-logo-badge">КЕ</span>
-        <span>КЕГЭ_0.1</span>
+        <span>КЕГЭ</span>
       </div>
 
       <nav class="kege-nav" aria-label="Основная навигация">
@@ -27,15 +27,9 @@
         <button class="kege-nav-btn" data-route="tasks">База заданий</button>
         <button class="kege-nav-btn" data-route="variants">Варианты</button>
         <button class="kege-nav-btn" data-route="station">Станция КЕГЭ</button>
-        <button class="kege-nav-btn" data-route="custom">Мои задания</button>
-        <button class="kege-nav-btn" data-route="homework">Домашки</button>
       </nav>
 
       <div class="kege-header-actions">
-        <button class="kege-status-pill" id="parserStatusBtn" title="Настройки парсера и Google Apps Script">
-          <span class="status-dot online" id="parserStatusDot"></span>
-          <span id="parserStatusText">Загрузка Python...</span>
-        </button>
         <button class="kege-icon-btn" id="themeToggleBtn" title="Переключить тему">🌙</button>
       </div>
     </div>
@@ -44,43 +38,9 @@
   <main class="kege-container" id="appView">
     <div class="kege-card" style="text-align:center;padding:42px;">
       <div class="spinner"></div>
-      <div style="margin-top:12px;color:var(--text-muted);">Запуск Python-движка (PyScript MicroPython)...</div>
+      <div style="margin-top:12px;color:var(--text-muted);">Загрузка...</div>
     </div>
   </main>
-
-  <div class="modal-backdrop" id="settingsModal">
-    <div class="modal-box">
-      <div class="modal-header">
-        <h3>Настройки парсера и Google Apps Script</h3>
-        <button class="btn btn-sm" id="closeSettingsBtn">✕</button>
-      </div>
-      <p class="kege-subtitle">
-        Подключите ваш развёрнутый скрипт <code>backend/Code.gs</code>, чтобы парсер <code>kompege.ru</code> работал без ограничений CORS, а прогресс, свои задания, комментарии и ДЗ сохранялись в вашу папку <code>KEGE_Core</code> на Google Диске.
-      </p>
-
-      <div class="filter-field" style="margin-bottom:12px;">
-        <label for="setGasUrl">URL веб-приложения Google Apps Script</label>
-        <input id="setGasUrl" class="kege-input" placeholder="https://script.google.com/macros/s/.../exec"/>
-      </div>
-
-      <div class="filter-field" style="margin-bottom:12px;">
-        <label for="setUserName">Имя профиля</label>
-        <input id="setUserName" class="kege-input" placeholder="Arseniy"/>
-      </div>
-
-      <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:14px;cursor:pointer;">
-        <input type="checkbox" id="setInvertDark" checked/>
-        Адаптировать чёрно-белые схемы/графы в тёмной теме
-      </label>
-
-      <div id="gasTestStatus" style="font-size:13px;margin-bottom:12px;"></div>
-
-      <div style="display:flex;gap:8px;justify-content:flex-end;">
-        <button class="btn" id="testGasBtn">Проверить связь</button>
-        <button class="btn btn-primary" id="saveSettingsBtn">Сохранить</button>
-      </div>
-    </div>
-  </div>
 
   <div class="modal-backdrop" id="filePreviewModal">
     <div class="modal-box">
@@ -96,7 +56,7 @@
   </div>
 
   <div class="modal-backdrop" id="lightboxModal" style="cursor:zoom-out;">
-    <img id="lightboxImg" class="lightbox-img" src="" alt="Увеличенное изображение"/>
+    <img id="lightboxImg" class="lightbox-img" src="" alt="Изображение"/>
   </div>
 
   <div class="toast-container" id="toastContainer"></div>

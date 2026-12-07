@@ -33,8 +33,7 @@ sost_st = {
     'answers': {},
     'finished': False,
     'sec': 3 * 3600 + 55 * 60,
-    'loading': False,
-    'info': ''
+    'loading': False
 }
 
 def ikonka_faila(imya):
@@ -89,22 +88,22 @@ def risovat_glavnuyu():
     return (
         '<div class="home-hero-grid">'
         '<div class="kege-card" style="margin-bottom:0;">'
-        '<h1 class="kege-title">Демонстрационная версия станции КЕГЭ</h1>'
-        '<p style="margin:0 0 12px;">Предлагаемая система позволяет проводить тренировку экзамена по Информатике и ИКТ в компьютерной форме (КЕГЭ) с прямым парсингом базы заданий и вариантов <a href="https://kompege.ru/" target="_blank" rel="noopener">kompege.ru</a>.</p>'
-        '<p class="kege-subtitle" style="margin-bottom:14px;">Вся логика сайта написана на Python (PyScript). Все изображения, таблицы, LaTeX-формулы и файлы заданий отображаются автоматически, а база данных синхронизируется с вашим Google Диском.</p>'
+        '<h1 class="kege-title">Тренажёр станции КЕГЭ</h1>'
+        '<p style="margin:0 0 12px;">Платформа для подготовки к ЕГЭ по информатике в компьютерной форме: актуальная база заданий 1–27, открытые и авторские варианты, а также эмулятор экзаменационной станции.</p>'
+        '<p class="kege-subtitle" style="margin-bottom:14px;">Все схемы, таблицы, формулы и прикреплённые файлы открываются прямо в заданиях, а ваши результаты и решённые задачи сохраняются автоматически.</p>'
         '<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;">'
-        '<button class="btn btn-primary" data-go-route="tasks">Открыть базу заданий (1–27)</button>'
-        '<button class="btn" data-go-route="variants">Архив вариантов</button>'
-        '<button class="btn" data-open-kim="25203213">Запустить станцию КЕГЭ</button>'
+        '<button class="btn btn-primary" data-go-route="tasks">Открыть базу заданий</button>'
+        '<button class="btn" data-go-route="variants">Все варианты</button>'
+        '<button class="btn" data-open-kim="25203213">Запустить экзамен</button>'
         '</div>'
         '<div style="border-top:1px solid var(--border);padding-top:14px;">'
-        '<div style="font-size:13.5px;font-weight:600;margin-bottom:6px;">Открыть вариант по номеру КИМ с kompege.ru:</div>'
+        '<div style="font-size:13.5px;font-weight:600;margin-bottom:6px;">Открыть вариант по номеру КИМ:</div>'
         '<div class="kim-launch-box">'
         '<input type="text" id="homeKimInput" class="kege-input" placeholder="Например: 25203213" value="25203213"/>'
-        '<button class="btn btn-primary" id="homeKimLaunchBtn">Открыть КИМ</button>'
+        '<button class="btn btn-primary" id="homeKimLaunchBtn">Открыть</button>'
         '</div></div></div>'
         '<div class="kege-card" style="margin-bottom:0;">'
-        '<h2 class="kege-title" style="font-size:18px;">Последние варианты</h2>'
+        '<h2 class="kege-title" style="font-size:18px;">Новые варианты</h2>'
         '<ul class="news-list">' + ''.join(nov_html) + '</ul>'
         '<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">'
         '<div style="display:flex;gap:6px;align-items:center;">'
@@ -114,9 +113,10 @@ def risovat_glavnuyu():
         '</div></div></div>'
         '<div class="kege-card">'
         '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px;">'
-        '<h2 class="kege-title" style="font-size:18px;margin:0;">Быстрый переход к заданиям (1–27)</h2>'
-        '<span style="font-size:13px;color:var(--text-muted);">Нажмите на номер, чтобы загрузить задачи с kompege.ru</span>'
+        '<h2 class="kege-title" style="font-size:18px;margin:0;">Задания по номерам (1–27)</h2>'
+        '<span style="font-size:13px;color:var(--text-muted);">Выберите номер задания ЕГЭ</span>'
         '</div><div class="number-chips">' + ''.join(chips) + '</div></div>'
+        '<div style="text-align:center;font-size:12.5px;color:var(--text-muted);margin-top:8px;">КЕГЭ · Версия ' + parser.ekr(config.versiya) + '</div>'
     )
 
 def kartochka_zadachi(t):
@@ -146,10 +146,10 @@ def kartochka_zadachi(t):
         '<article class="task-card ' + ('is-solved' if resh else '') + '" data-task-id="' + tid + '">'
         '<div class="task-card-header"><div class="task-meta-left">'
         '<span class="task-num-tag">' + str(t['number']) + '</span>'
-        '<a class="task-id-link" href="https://kompege.ru/task?id=' + tid + '" target="_blank" rel="noopener">№ ' + tid + '</a>'
+        '<span class="task-id-link">№ ' + tid + '</span>'
         + ist + '<span class="diff-badge diff-' + str(t['difficulty']) + '">' + sl + '</span>' + r_bad +
         '</div><div style="display:flex;gap:6px;flex-wrap:wrap;">'
-        '<button class="btn btn-sm" data-toggle-solved="' + tid + '">' + ('Снять «решено»' if resh else 'Отметить решённым') + '</button>'
+        '<button class="btn btn-sm" data-toggle-solved="' + tid + '">' + ('Снять отметку' if resh else 'Отметить решённым') + '</button>'
         '<button class="btn btn-sm" data-toggle-comments="' + tid + '">💬 Комментарии (' + str(len(kom)) + ')</button>'
         '</div></div>'
         '<div class="task-card-body"><div class="kege-task-content">' + t['html'] + '</div>' + f_html + '</div>'
@@ -165,7 +165,7 @@ def kartochka_zadachi(t):
         '<div style="display:none;padding:14px 18px;border-top:1px solid var(--border);background:var(--surface);" data-comments-box="' + tid + '">'
         '<div style="font-weight:600;font-size:14px;margin-bottom:8px;">Комментарии к задаче № ' + tid + '</div>'
         '<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">'
-        '<input type="text" class="kege-input" style="flex:1;min-width:200px;" placeholder="Напишите разбор или заметку..." data-comment-input="' + tid + '"/>'
+        '<input type="text" class="kege-input" style="flex:1;min-width:200px;" placeholder="Напишите комментарий или идею решения..." data-comment-input="' + tid + '"/>'
         '<button class="btn btn-primary btn-sm" data-submit-comment="' + tid + '">Отправить</button>'
         '</div><div data-comments-list="' + tid + '">' + html_kommentov(kom) + '</div></div></article>'
     )
@@ -192,34 +192,34 @@ def risovat_zadachi():
 
     top = (
         '<div class="kege-card"><div class="task-filters-grid">'
-        '<div class="filter-field"><label for="taskNumSelect">Поиск по номеру (1–27)</label>'
+        '<div class="filter-field"><label for="taskNumSelect">Номер задания (1–27)</label>'
         '<select id="taskNumSelect" class="kege-select">' + ''.join(opts) + '</select></div>'
-        '<div class="filter-field"><label for="taskIdSearch">Поиск по ID задачи</label>'
-        '<div style="display:flex;gap:6px;"><input id="taskIdSearch" type="text" class="kege-input" placeholder="Напр. 2385" value="' + parser.ekr(sost_zad['search_id']) + '"/>'
+        '<div class="filter-field"><label for="taskIdSearch">Поиск по номеру задачи</label>'
+        '<div style="display:flex;gap:6px;"><input id="taskIdSearch" type="text" class="kege-input" placeholder="Например, 2385" value="' + parser.ekr(sost_zad['search_id']) + '"/>'
         '<button class="btn btn-primary" id="taskIdSearchBtn">Найти</button></div></div>'
-        '<div class="filter-field"><label for="taskDiffSelect">Уровень сложности</label>'
+        '<div class="filter-field"><label for="taskDiffSelect">Сложность</label>'
         '<select id="taskDiffSelect" class="kege-select">'
-        '<option value="all" ' + ('selected' if sost_zad['diff'] == 'all' else '') + '>Любой уровень</option>'
+        '<option value="all" ' + ('selected' if sost_zad['diff'] == 'all' else '') + '>Любая</option>'
         '<option value="0" ' + ('selected' if sost_zad['diff'] == '0' else '') + '>Базовый</option>'
         '<option value="1" ' + ('selected' if sost_zad['diff'] == '1' else '') + '>Средний</option>'
         '<option value="2" ' + ('selected' if sost_zad['diff'] == '2' else '') + '>Сложный</option>'
         '</select></div>'
-        '<div class="filter-field"><label for="taskTextFilter">Фильтр по источнику/тексту</label>'
+        '<div class="filter-field"><label for="taskTextFilter">Поиск по тексту или автору</label>'
         '<div style="display:flex;gap:6px;"><input id="taskTextFilter" type="text" class="kege-input" placeholder="Шастин, ЕГКР..." value="' + parser.ekr(sost_zad['search_txt']) + '"/>'
-        '<button class="btn" id="taskFilterApplyBtn">ОК</button></div></div>'
+        '<button class="btn" id="taskFilterApplyBtn">Найти</button></div></div>'
         '</div>'
         '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;">'
         '<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13.5px;">'
         '<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="chkOnlyFiles" ' + ('checked' if sost_zad['only_files'] else '') + '/> Только с файлами</label>'
         '<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="chkOnlyUnsolved" ' + ('checked' if sost_zad['only_unsolved'] else '') + '/> Только нерешённые</label>'
-        '</div><button class="btn btn-sm" id="btnRefreshParse">↻ Обновить парсинг</button></div>'
+        '</div><button class="btn btn-sm" id="btnRefreshParse">↻ Обновить</button></div>'
         '<div class="number-chips">' + ''.join(chips) + '</div>'
         + ('<div style="margin-top:12px;font-size:13px;color:var(--text-muted);">' + parser.ekr(sost_zad['info']) + '</div>' if sost_zad['info'] else '') +
         '</div>'
     )
 
     if sost_zad['loading']:
-        return top + '<div class="kege-card" style="text-align:center;padding:42px;"><div class="spinner"></div><div style="margin-top:10px;color:var(--text-muted);">Загружаем задания № ' + str(sost_zad['number']) + ' (стр. ' + str(sost_zad['page']) + ')...</div></div>'
+        return top + '<div class="kege-card" style="text-align:center;padding:42px;"><div class="spinner"></div><div style="margin-top:10px;color:var(--text-muted);">Загрузка заданий № ' + str(sost_zad['number']) + '...</div></div>'
 
     if not spisok:
         return top + '<div class="kege-card" style="text-align:center;padding:34px;color:var(--text-muted);">Заданий по выбранным фильтрам не найдено.</div>'
@@ -230,7 +230,7 @@ def risovat_zadachi():
         pag = (
             '<div style="display:flex;justify-content:center;align-items:center;gap:10px;margin-top:18px;">'
             '<button class="btn btn-sm" id="prevPageBtn" ' + ('disabled' if sost_zad['page'] <= 1 else '') + '>← Назад</button>'
-            '<span style="font-size:13.5px;">Страница <b>' + str(sost_zad['page']) + '</b> из <b>' + str(vsego_str) + '</b> (всего ' + str(vsego) + ')</span>'
+            '<span style="font-size:13.5px;">Страница <b>' + str(sost_zad['page']) + '</b> из <b>' + str(vsego_str) + '</b></span>'
             '<button class="btn btn-sm" id="nextPageBtn" ' + ('disabled' if sost_zad['page'] >= vsego_str else '') + '>Вперёд →</button></div>'
         )
     return top + '<div>' + cards + '</div>' + pag
@@ -241,15 +241,15 @@ def risovat_varianty():
         '<div class="kege-card">'
         '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">'
         '<h1 class="kege-title" style="margin:0;">Варианты КЕГЭ</h1>'
-        '<button class="btn btn-sm" id="btnRefreshArchive">↻ Обновить список с kompege.ru</button></div>'
-        '<div class="kim-launch-box"><input type="text" id="varKimInput" class="kege-input" placeholder="Введите любой номер КИМ с kompege.ru (например, 25203213)"/>'
-        '<button class="btn btn-primary" id="varKimBtn">Открыть КИМ</button></div>'
+        '<button class="btn btn-sm" id="btnRefreshArchive">↻ Обновить</button></div>'
+        '<div class="kim-launch-box"><input type="text" id="varKimInput" class="kege-input" placeholder="Введите номер КИМ (например, 25203213)"/>'
+        '<button class="btn btn-primary" id="varKimBtn">Открыть вариант</button></div>'
         + ('<div style="margin-top:10px;font-size:13px;color:var(--text-muted);">' + parser.ekr(sost_arh['info']) + '</div>' if sost_arh['info'] else '') +
         '</div>'
     )
 
     if sost_arh['loading']:
-        return top + '<div class="kege-card" style="text-align:center;padding:38px;"><div class="spinner"></div><div style="margin-top:10px;color:var(--text-muted);">Парсим все варианты с kompege.ru/archive...</div></div>'
+        return top + '<div class="kege-card" style="text-align:center;padding:38px;"><div class="spinner"></div><div style="margin-top:10px;color:var(--text-muted);">Загрузка вариантов...</div></div>'
 
     bloki = []
     for yr in sost_arh['years']:
@@ -290,15 +290,15 @@ def poschitat_itog():
 
 def risovat_stanciyu():
     if sost_st['loading']:
-        return '<div class="kege-card" style="text-align:center;padding:48px;"><div class="spinner"></div><div style="margin-top:12px;color:var(--text-muted);">Загрузка варианта КИМ № ' + parser.ekr(sost_st['kim']) + ' с kompege.ru...</div></div>'
+        return '<div class="kege-card" style="text-align:center;padding:48px;"><div class="spinner"></div><div style="margin-top:12px;color:var(--text-muted);">Загрузка варианта № ' + parser.ekr(sost_st['kim']) + '...</div></div>'
 
     if not sost_st['tasks']:
         return (
             '<div class="kege-card" style="text-align:center;padding:40px;"><h2 class="kege-title">Станция КЕГЭ</h2>'
-            '<p class="kege-subtitle">Введите номер КИМ для запуска экзаменационного варианта.</p>'
+            '<p class="kege-subtitle">Введите номер КИМ, чтобы начать тренировочный экзамен.</p>'
             '<div class="kim-launch-box" style="max-width:420px;margin:0 auto;">'
             '<input id="stEmptyKim" class="kege-input" placeholder="Например: 25203213" value="25203213"/>'
-            '<button class="btn btn-primary" id="stEmptyLaunch">Открыть</button></div></div>'
+            '<button class="btn btn-primary" id="stEmptyLaunch">Начать</button></div></div>'
         )
 
     if sost_st['finished']:
@@ -309,7 +309,7 @@ def risovat_stanciyu():
             t = r['t']
             trs.append(
                 '<tr class="' + cls + '"><td><b>' + str(t['number']) + '</b></td>'
-                '<td><a href="https://kompege.ru/task?id=' + str(t['taskId']) + '" target="_blank" rel="noopener">№ ' + str(t['taskId']) + '</a></td>'
+                '<td>№ ' + str(t['taskId']) + '</td>'
                 '<td style="font-family:\'JetBrains Mono\',monospace;white-space:pre-wrap;">' + parser.ekr(r['u'] or '—') + '</td>'
                 '<td style="font-family:\'JetBrains Mono\',monospace;white-space:pre-wrap;">' + parser.ekr(t['key'] or '—') + '</td>'
                 '<td><b>' + str(r['ev']['score']) + ' / ' + str(r['ev']['maxScore']) + '</b></td></tr>'
@@ -322,7 +322,7 @@ def risovat_stanciyu():
             '<div style="font-size:26px;font-weight:800;color:var(--primary);">' + str(it['test_b']) + ' / 100</div>'
             '<div style="font-size:12.5px;color:var(--text-muted);">Первичный балл: ' + str(it['perv']) + ' из ' + str(it['max_p']) + '</div></div>'
             '<button class="btn btn-primary" id="stBackToExam">Вернуться к задачам</button></div></div>'
-            '<div style="overflow-x:auto;"><table class="results-table"><thead><tr><th>№</th><th>ID задачи</th><th>Ваш ответ</th><th>Верный ответ</th><th>Балл</th></tr></thead><tbody>'
+            '<div style="overflow-x:auto;"><table class="results-table"><thead><tr><th>№</th><th>Задача</th><th>Ваш ответ</th><th>Верный ответ</th><th>Балл</th></tr></thead><tbody>'
             + ''.join(trs) + '</tbody></table></div></div>'
         )
 
@@ -343,76 +343,17 @@ def risovat_stanciyu():
         '<div class="station-shell"><aside class="station-sidebar">' + ''.join(btns) + '</aside>'
         '<div class="station-main"><div class="station-topbar"><div>'
         '<strong style="font-size:15.5px;">' + parser.ekr(sost_st['title']) + '</strong>'
-        '<span style="margin-left:8px;font-size:13px;color:var(--text-muted);">Задание ' + str(t['number']) + ' (ID: ' + str(t['taskId']) + ')</span>'
-        + ('<div style="font-size:12px;color:var(--text-muted);">' + parser.ekr(sost_st['info']) + '</div>' if sost_st['info'] else '') +
+        '<span style="margin-left:8px;font-size:13px;color:var(--text-muted);">Задание ' + str(t['number']) + ' (№ ' + str(t['taskId']) + ')</span>'
         '</div><div style="display:flex;align-items:center;gap:10px;">'
         '<div class="station-timer" id="stTimerDisplay">' + format_vremya(sost_st['sec']) + '</div>'
         '<button class="btn btn-danger btn-sm" id="stFinishBtn">Завершить экзамен</button></div></div>'
         '<div class="station-content"><div class="kege-task-content">' + t['html'] + '</div>' + f_html + '</div>'
         '<div class="station-answer-panel"><div style="display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;flex:1;">'
-        '<div><div style="font-weight:600;font-size:13.5px;margin-bottom:5px;">Поле ввода ответа:</div>'
+        '<div><div style="font-weight:600;font-size:13.5px;margin-bottom:5px;">Ваш ответ:</div>'
         + parser.html_setki(t, 'station_active', sohr) +
         '</div><button class="btn btn-primary" id="stSaveAnsBtn">Сохранить ответ</button></div>'
         '<div style="display:flex;gap:8px;">'
         '<button class="btn btn-sm" id="stPrevBtn" ' + ('disabled' if sost_st['idx'] <= 0 else '') + '>← Пред.</button>'
         '<button class="btn btn-sm" id="stNextBtn" ' + ('disabled' if sost_st['idx'] >= len(sost_st['tasks']) - 1 else '') + '>След. →</button>'
         '</div></div></div></div>'
-    )
-
-def risovat_svoi():
-    spisok = storage.dai_svoi()
-    opts = ['<option value="' + str(num) + '">' + str(num) + '. ' + parser.ekr(nazv) + '</option>' for num, nazv in config.nomera]
-    cards = []
-    for raw in spisok:
-        t = parser.norm_zadacha(raw, raw.get('number', 1))
-        sl = config.slozhnost.get(t['difficulty'], 'Базовый')
-        fs = ''
-        if t['files']:
-            fs = '<div class="task-files-bar"><span class="task-files-label">Файлы:</span>' + ''.join(['<a class="file-chip" href="' + parser.ekr(f['url']) + '" target="_blank" rel="noopener">📎 ' + parser.ekr(f['name']) + '</a>' for f in t['files']]) + '</div>'
-        cards.append(
-            '<article class="task-card"><div class="task-card-header"><div class="task-meta-left">'
-            '<span class="task-num-tag">' + str(t['number']) + '</span><span class="task-id-link">' + parser.ekr(raw.get('id', '')) + '</span>'
-            '<span class="diff-badge diff-' + str(t['difficulty']) + '">' + sl + '</span></div>'
-            '<button class="btn btn-danger btn-sm" data-del-custom="' + parser.ekr(raw.get('id', '')) + '">Удалить</button></div>'
-            '<div class="task-card-body"><div class="kege-task-content">' + t['html'] + '</div>' + fs + '</div>'
-            '<div class="task-card-footer"><span style="font-size:13.5px;">Ответ: <code>' + parser.ekr(t['key'] or '—') + '</code></span></div></article>'
-        )
-    pusto = '<div class="kege-card" style="text-align:center;color:var(--text-muted);">Собственных заданий пока нет.</div>'
-    return (
-        '<div class="kege-card"><h1 class="kege-title">Мои задания</h1>'
-        '<p class="kege-subtitle">Создавайте собственные задания с картинками и файлами. Синхронизация идёт с папкой <code>KEGE_Core/custom_tasks</code> на Google Диске.</p>'
-        '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px;">'
-        '<div class="filter-field"><label for="ctNumber">Номер ЕГЭ (1–27)</label><select id="ctNumber" class="kege-select">' + ''.join(opts) + '</select></div>'
-        '<div class="filter-field"><label for="ctDiff">Сложность</label><select id="ctDiff" class="kege-select"><option value="0">Базовый</option><option value="1">Средний</option><option value="2">Сложный</option></select></div>'
-        '<div class="filter-field"><label for="ctKey">Правильный ответ</label><input id="ctKey" class="kege-input" placeholder="Например: 42"/></div></div>'
-        '<div class="filter-field" style="margin-bottom:10px;"><label for="ctText">Условие задания (HTML / LaTeX)</label><textarea id="ctText" class="kege-textarea" placeholder="Введите текст задания..."></textarea></div>'
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">'
-        '<div class="filter-field"><label for="ctImgUrl">Ссылка на картинку</label><input id="ctImgUrl" class="kege-input" placeholder="https://..."/></div>'
-        '<div class="filter-field"><label for="ctFileUrl">Ссылка на файл</label><input id="ctFileUrl" class="kege-input" placeholder="https://..."/></div></div>'
-        '<button class="btn btn-primary" id="ctSaveBtn">Сохранить задание</button></div>'
-        '<div>' + (''.join(cards) if cards else pusto) + '</div>'
-    )
-
-def risovat_dz():
-    spisok = storage.dai_dz()
-    cards = []
-    for hw in spisok:
-        ids = hw.get('taskIds', [])
-        cards.append(
-            '<div class="variant-item-card"><div>'
-            '<div style="font-weight:700;font-size:15.5px;margin-bottom:6px;">' + parser.ekr(hw.get('title', '')) + '</div>'
-            '<div style="font-size:13px;color:var(--text-muted);margin-bottom:8px;">Задач: <b>' + str(len(ids)) + '</b> · ID: <code>' + parser.ekr(', '.join(ids)) + '</code></div></div>'
-            '<div style="display:flex;gap:8px;">'
-            '<button class="btn btn-primary btn-sm" style="flex:1;" data-start-hw="' + parser.ekr(hw.get('id', '')) + '">Решать в станции</button>'
-            '<button class="btn btn-danger btn-sm" data-del-hw="' + parser.ekr(hw.get('id', '')) + '">✕</button></div></div>'
-        )
-    pusto = '<div class="kege-card" style="grid-column:1/-1;text-align:center;color:var(--text-muted);">Домашних заданий пока нет.</div>'
-    return (
-        '<div class="kege-card"><h1 class="kege-title">Домашние задания</h1>'
-        '<p class="kege-subtitle">Собирайте подборки из ID задач kompege.ru и запускайте в станции КЕГЭ. Синхронизация — папка <code>KEGE_Core/homework</code>.</p>'
-        '<div style="display:grid;grid-template-columns:1.5fr 2fr auto;gap:10px;align-items:end;">'
-        '<div class="filter-field"><label for="hwTitle">Название домашки</label><input id="hwTitle" class="kege-input" placeholder="Тренировка №14 и №17"/></div>'
-        '<div class="filter-field"><label for="hwIds">ID задач (через запятую или пробел)</label><input id="hwIds" class="kege-input" placeholder="2385, 2388, 2501"/></div>'
-        '<button class="btn btn-primary" id="hwCreateBtn">Создать ДЗ</button></div></div>'
-        '<div class="archive-grid">' + (''.join(cards) if cards else pusto) + '</div>'
     )

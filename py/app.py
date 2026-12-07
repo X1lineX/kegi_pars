@@ -3,7 +3,6 @@ import time
 from pyscript import document, window
 from pyscript.ffi import create_proxy
 
-import config
 import storage
 import cloud
 import parser
@@ -33,25 +32,6 @@ def toast(s):
             pass
     asyncio.create_task(ubrat())
 
-def obnovit_status():
-    dot = document.getElementById('parserStatusDot')
-    txt = document.getElementById('parserStatusText')
-    if not dot or not txt:
-        return
-    m = parser.dai_rezhim()
-    if m == 'gas_proxy' or cloud.est_gas():
-        dot.className = 'status-dot proxy'
-        txt.textContent = 'Google Apps Script'
-    elif m in ('direct', 'cors_relay'):
-        dot.className = 'status-dot online'
-        txt.textContent = 'kompege.ru Live'
-    elif m == 'offline':
-        dot.className = 'status-dot offline'
-        txt.textContent = 'Оффлайн / Настроить'
-    else:
-        dot.className = 'status-dot online'
-        txt.textContent = 'Python-парсер готов'
-
 def pererisovat():
     box = document.getElementById('appView')
     if not box:
@@ -64,10 +44,6 @@ def pererisovat():
         box.innerHTML = views.risovat_varianty()
     elif tek_ekran == 'station':
         box.innerHTML = views.risovat_stanciyu()
-    elif tek_ekran == 'custom':
-        box.innerHTML = views.risovat_svoi()
-    elif tek_ekran == 'homework':
-        box.innerHTML = views.risovat_dz()
     parser.render_math(box)
 
 def pereiti(ekran, n=None):
@@ -101,14 +77,10 @@ async def zagruzit_arhiv_live(refresh=False):
         for y in res['years']:
             for g in y.get('groups', []):
                 vsego += len(g.get('items', []))
-        if res['live']:
-            views.sost_arh['info'] = 'Загружено с kompege.ru/archive: ' + str(vsego) + ' вариантов'
-        else:
-            views.sost_arh['info'] = 'Показан базовый список (' + str(vsego) + '). Обновите Code.gs до v2.0 (Новое развёртывание / Новая версия), чтобы загрузились ВСЕ варианты с kompege.ru.'
-    except Exception as err:
-        views.sost_arh['info'] = 'Ошибка загрузки архива: ' + str(err)
+        views.sost_arh['info'] = 'Доступно вариантов: ' + str(vsego)
+    except Exception:
+        views.sost_arh['info'] = 'Показаны основные варианты'
     views.sost_arh['loading'] = False
-    obnovit_status()
     pererisovat()
 
 async def zagruzit_zadachi_nom(n, page=1, refresh=False):
@@ -128,17 +100,12 @@ async def zagruzit_zadachi_nom(n, page=1, refresh=False):
         )
         views.sost_zad['tasks'] = res['tasks']
         views.sost_zad['total'] = res.get('total', len(res['tasks']))
-        if res['live']:
-            m = 'через Google Apps Script' if res['mode'] == 'gas_proxy' else ('напрямую' if res['mode'] == 'direct' else 'через CORS-прокси')
-            views.sost_zad['info'] = 'Загружено с kompege.ru (' + m + '): найдено ' + str(views.sost_zad['total']) + ' задач'
-        else:
-            views.sost_zad['info'] = 'Оффлайн-демо (' + str(len(res['tasks'])) + ' задач). ' + str(res.get('error', ''))
-    except Exception as err:
+        views.sost_zad['info'] = 'Найдено заданий: ' + str(views.sost_zad['total'])
+    except Exception:
         views.sost_zad['tasks'] = []
         views.sost_zad['total'] = 0
-        views.sost_zad['info'] = 'Ошибка парсинга: ' + str(err)
+        views.sost_zad['info'] = 'Не удалось загрузить задания. Попробуйте обновить страницу.'
     views.sost_zad['loading'] = False
-    obnovit_status()
     pererisovat()
 
 async def zagruzit_zadachu_id(tid):
@@ -149,13 +116,12 @@ async def zagruzit_zadachu_id(tid):
         views.sost_zad['tasks'] = [res['task']] if res.get('task') else []
         views.sost_zad['total'] = len(views.sost_zad['tasks'])
         views.sost_zad['page'] = 1
-        views.sost_zad['info'] = 'Задача № ' + str(tid) + (' загружена с kompege.ru' if res['live'] else ' из оффлайн-базы')
-    except Exception as err:
+        views.sost_zad['info'] = 'Найдена задача № ' + str(tid) if views.sost_zad['tasks'] else 'Задача не найдена'
+    except Exception:
         views.sost_zad['tasks'] = []
         views.sost_zad['total'] = 0
-        views.sost_zad['info'] = 'Ошибка поиска по ID: ' + str(err)
+        views.sost_zad['info'] = 'Задача с таким номером не найдена'
     views.sost_zad['loading'] = False
-    obnovit_status()
     pererisovat()
 
 async def zapustit_timer():
@@ -189,12 +155,10 @@ async def otkrit_kim(kim):
         res = await parser.zagruzit_kim(kim)
         views.sost_st['title'] = res['title']
         views.sost_st['tasks'] = res['tasks']
-        views.sost_st['info'] = 'Загружено с kompege.ru' if res['live'] else 'Оффлайн-демо (проверьте GAS URL)'
-    except Exception as err:
+    except Exception:
         views.sost_st['tasks'] = []
-        views.sost_st['info'] = 'Ошибка загрузки КИМ: ' + str(err)
+        toast('Не удалось загрузить вариант')
     views.sost_st['loading'] = False
-    obnovit_status()
     pererisovat()
 
 def sohr_tek_st():
@@ -210,12 +174,6 @@ async def sinh_oblako():
         a = await cloud.poluchit_progres()
         if isinstance(a, dict) and a.get('ok') and a.get('data'):
             storage.sliyanie_solved(a['data'])
-        b = await cloud.spisok_svoih()
-        if isinstance(b, dict) and b.get('ok') and b.get('tasks') is not None:
-            storage.zadat_svoi(b['tasks'])
-        c = await cloud.spisok_dz()
-        if isinstance(c, dict) and c.get('ok') and c.get('homework') is not None:
-            storage.zadat_dz(c['homework'])
     except Exception:
         pass
 
@@ -234,71 +192,8 @@ async def otkrit_prosmotr_faila(f):
     try:
         txt = await parser.zagruzit_tekst_faila(f)
         pre.textContent = txt or '(Файл пуст)'
-    except Exception as err:
-        pre.textContent = 'Не удалось открыть предпросмотр напрямую. Скачайте файл или подключите GAS прокси.\n\n' + str(err)
-
-def otkrit_nastr():
-    m = document.getElementById('settingsModal')
-    n = storage.dai_nastr()
-    document.getElementById('setGasUrl').value = n.get('gasUrl', '')
-    document.getElementById('setUserName').value = n.get('userName', 'Arseniy')
-    document.getElementById('setInvertDark').checked = bool(n.get('invertDarkImages', True))
-    document.getElementById('gasTestStatus').textContent = ''
-    m.classList.add('open')
-
-async def proverit_gas():
-    u = str(document.getElementById('setGasUrl').value).strip()
-    out = document.getElementById('gasTestStatus')
-    if not u:
-        out.textContent = 'Вставьте URL веб-приложения Google Apps Script.'
-        return
-    out.textContent = 'Проверка подключения...'
-    storage.sohr_nastr({'gasUrl': u})
-    try:
-        r = await cloud.ping()
-        if isinstance(r, dict) and r.get('ok'):
-            out.textContent = '✓ Подключено к ' + str(r.get('service', 'GAS')) + ' v' + str(r.get('version', '1.0'))
-            out.style.color = 'var(--success)'
-            obnovit_status()
-        else:
-            out.textContent = 'Ошибка ответа GAS'
-            out.style.color = 'var(--danger)'
-    except Exception as err:
-        out.textContent = 'Ошибка: ' + str(err)
-        out.style.color = 'var(--danger)'
-
-async def zapustit_dz(did):
-    sp = storage.dai_dz()
-    hw = None
-    for x in sp:
-        if str(x.get('id')) == str(did):
-            hw = x
-            break
-    if not hw:
-        return
-    toast('Загружаем задачи для ДЗ...')
-    spisok = []
-    for tid in hw.get('taskIds', []):
-        try:
-            r = await parser.zagruzit_id(tid)
-            if r and r.get('task'):
-                spisok.append(r['task'])
-        except Exception:
-            pass
-    if not spisok:
-        toast('Не удалось загрузить задачи')
-        return
-    global tek_ekran
-    tek_ekran = 'station'
-    views.sost_st['kim'] = str(hw['id'])
-    views.sost_st['title'] = hw['title']
-    views.sost_st['tasks'] = spisok
-    views.sost_st['idx'] = 0
-    views.sost_st['answers'] = {}
-    views.sost_st['finished'] = False
-    views.sost_st['sec'] = 3 * 3600 + 55 * 60
-    views.sost_st['info'] = 'Домашнее задание'
-    pererisovat()
+    except Exception:
+        pre.textContent = 'Предпросмотр недоступен — нажмите «Скачать» выше.'
 
 async def podgruzit_kom(tid):
     if not cloud.est_gas():
@@ -341,27 +236,6 @@ def obrab_klik(e):
         nxt = 'light' if cur == 'dark' else 'dark'
         storage.sohr_nastr({'theme': nxt})
         primenit_temu(nxt)
-        return
-    if eid == 'parserStatusBtn':
-        otkrit_nastr()
-        return
-    if eid == 'closeSettingsBtn':
-        document.getElementById('settingsModal').classList.remove('open')
-        return
-    if eid == 'testGasBtn':
-        asyncio.create_task(proverit_gas())
-        return
-    if eid == 'saveSettingsBtn':
-        u = str(document.getElementById('setGasUrl').value).strip()
-        nm = str(document.getElementById('setUserName').value).strip() or 'Arseniy'
-        inv = bool(document.getElementById('setInvertDark').checked)
-        storage.sohr_nastr({'gasUrl': u, 'userName': nm, 'invertDarkImages': inv})
-        obnovit_status()
-        document.getElementById('settingsModal').classList.remove('open')
-        toast('Настройки сохранены')
-        if u:
-            asyncio.create_task(sinh_oblako())
-        pererisovat()
         return
     if eid == 'closeFilePreviewBtn':
         document.getElementById('filePreviewModal').classList.remove('open')
@@ -511,7 +385,7 @@ def obrab_klik(e):
             lst.innerHTML = views.html_kommentov(obn)
         if cloud.est_gas():
             asyncio.create_task(cloud.dobavit_kom(sc, avt, txt, ''))
-        toast('Комментарий сохранён')
+        toast('Комментарий добавлен')
         return
 
     pf = el.getAttribute('data-preview-file')
@@ -557,65 +431,6 @@ def obrab_klik(e):
         return
     if eid == 'stBackToExam':
         views.sost_st['finished'] = False
-        pererisovat()
-        return
-
-    if eid == 'ctSaveBtn':
-        n = int(document.getElementById('ctNumber').value)
-        d = int(document.getElementById('ctDiff').value)
-        k = str(document.getElementById('ctKey').value).strip()
-        txt = str(document.getElementById('ctText').value).strip()
-        im = str(document.getElementById('ctImgUrl').value).strip()
-        fl = str(document.getElementById('ctFileUrl').value).strip()
-        if not txt:
-            toast('Введите текст задания')
-            return
-        if im:
-            txt += '<p><img src="' + im + '" alt="Иллюстрация"/></p>'
-        faily = [{'name': fl.split('/')[-1] or 'file', 'url': fl}] if fl else []
-        z = storage.sohr_svoyu({'number': n, 'difficulty': d, 'key': k, 'text': txt, 'files': faily, 'comment': 'Собственное задание', 'isCustom': True})
-        if cloud.est_gas():
-            asyncio.create_task(cloud.sohranit_svoyu(z))
-        toast('Задание сохранено')
-        pererisovat()
-        return
-
-    dc = el.getAttribute('data-del-custom')
-    if dc:
-        storage.udal_svoyu(dc)
-        if cloud.est_gas():
-            asyncio.create_task(cloud.udalit_svoyu(dc))
-        pererisovat()
-        return
-
-    if eid == 'hwCreateBtn':
-        nazv = str(document.getElementById('hwTitle').value).strip()
-        raw = str(document.getElementById('hwIds').value).strip()
-        ids = []
-        for s in raw.replace(',', ' ').replace(';', ' ').split():
-            c = ''.join([ch for ch in s if ch.isdigit()])
-            if c:
-                ids.append(c)
-        if not nazv or not ids:
-            toast('Укажите название и ID задач')
-            return
-        hw = storage.sohr_dz({'title': nazv, 'taskIds': ids})
-        if cloud.est_gas():
-            asyncio.create_task(cloud.sohranit_dz(hw))
-        toast('Домашнее задание создано')
-        pererisovat()
-        return
-
-    shw = el.getAttribute('data-start-hw')
-    if shw:
-        asyncio.create_task(zapustit_dz(shw))
-        return
-
-    dhw = el.getAttribute('data-del-hw')
-    if dhw:
-        storage.udal_dz(dhw)
-        if cloud.est_gas():
-            asyncio.create_task(cloud.udalit_dz(dhw))
         pererisovat()
         return
 
@@ -671,7 +486,6 @@ def obrab_paste(e):
 
 def start():
     primenit_temu(storage.dai_nastr().get('theme', 'light'))
-    obnovit_status()
     document.body.addEventListener('click', create_proxy(obrab_klik))
     document.body.addEventListener('change', create_proxy(obrab_change))
     document.body.addEventListener('paste', create_proxy(obrab_paste))
