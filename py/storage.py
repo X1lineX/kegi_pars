@@ -46,8 +46,9 @@ baza = {
     'kesh': {}
 }
 
-if config.gas_url_def and not baza['settings'].get('gasUrl'):
+if config.gas_url_def:
     baza['settings']['gasUrl'] = config.gas_url_def
+    zapis_ls(k_nast, baza['settings'])
 
 def dai_nastr():
     return baza['settings']

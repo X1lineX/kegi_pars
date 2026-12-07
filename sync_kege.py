@@ -42,14 +42,52 @@ def szhat_zadachu(a, num):
         d['table'] = a['table']
     return d
 
+def chist_nazv(s):
+    a = str(s or '').strip()
+    if not a or len(a) < 2 or len(a) > 75:
+        return ''
+    if a.startswith(('http', '/', './', 'assets', 'variant', 'class', 'style', 'div', 'span')):
+        return ''
+    if any(x in a for x in ('{', '}', '=>', 'function', 'return', 'margin', 'padding')):
+        return ''
+    return a
+
+def naiti_varianty_v_bloke(gblk):
+    items = []
+    seen = set()
+
+    def dobav(nazv, kim):
+        a = chist_nazv(nazv)
+        b = str(kim or '').strip()
+        if not a or not b.isdigit() or len(b) < 6:
+            return
+        if b not in seen:
+            seen.add(b)
+            items.append({'title': a, 'kim': b})
+
+    pats = [
+        (r'(?:title|name|label|text)\s*:\s*["\'`]([^"\'`]{2,70})["\'`][^}]{0,220}?(?:kim|variant|id)\s*:\s*["\'`]?(\d{6,10})["\'`]?', 1, 2),
+        (r'(?:kim|variant|id)\s*:\s*["\'`]?(\d{6,10})["\'`]?[^}]{0,220}?(?:title|name|label|text)\s*:\s*["\'`]([^"\'`]{2,70})["\'`]', 2, 1),
+        (r'variant\?kim=(\d{6,10})["\'`][^"\'`]{0,160}["\'`]([^"\'`]{2,70})["\'`]', 2, 1),
+        (r'["\'`]([^"\'`]{2,70})["\'`][^"\'`]{0,160}variant\?kim=(\d{6,10})', 1, 2),
+        (r'variant\?kim=(\d{6,10})[^>]{0,120}>([^<]{2,70})<', 2, 1)
+    ]
+    for pat, gi_t, gi_k in pats:
+        for m in re.finditer(pat, gblk):
+            dobav(m.group(gi_t), m.group(gi_k))
+    return items
+
 def vytashit_arhiv(txt):
     pos = [(m.group(0), m.start()) for m in re.finditer(r'Варианты за 20\d\d/\d\d учебный год', txt)]
     if not pos:
+        all_it = naiti_varianty_v_bloke(txt)
+        if len(all_it) >= 5:
+            return [{'year': 'Варианты КЕГЭ', 'groups': [{'title': 'Все варианты', 'items': all_it}]}]
         return []
     years = []
     for i in range(len(pos)):
         yr_title, st = pos[i]
-        en = pos[i + 1][1] if i + 1 < len(pos) else min(len(txt), st + 140000)
+        en = pos[i + 1][1] if i + 1 < len(pos) else min(len(txt), st + 200000)
         blk = txt[st:en]
         gpos = [(m.group(1).strip(), m.start()) for m in re.finditer(
             r'(Открытые пробники[^"\'`<>]{0,60}|Варианты от [^"\'`<>]{2,60}|Авторские варианты|Пробники [^"\'`<>]{2,60}|Статград[^"\'`<>]{0,40})',
@@ -62,19 +100,7 @@ def vytashit_arhiv(txt):
             gt, gs = gpos[j]
             ge = gpos[j + 1][1] if j + 1 < len(gpos) else len(blk)
             gblk = blk[gs:ge]
-            items = []
-            seen = set()
-            for m in re.finditer(r'title\s*:\s*["\'`]([^"\'`]{2,70})["\'`][^}]{0,200}?kim\s*:\s*["\'`]?(\d{6,10})["\'`]?', gblk):
-                a, b = m.group(1), m.group(2)
-                if (b, a) not in seen:
-                    seen.add((b, a))
-                    items.append({'title': a, 'kim': b})
-            if not items:
-                for m in re.finditer(r'kim\s*:\s*["\'`]?(\d{6,10})["\'`]?[^}]{0,200}?title\s*:\s*["\'`]([^"\'`]{2,70})["\'`]', gblk):
-                    b, a = m.group(1), m.group(2)
-                    if (b, a) not in seen:
-                        seen.add((b, a))
-                        items.append({'title': a, 'kim': b})
+            items = naiti_varianty_v_bloke(gblk)
             if items:
                 groups.append({'title': gt, 'items': items})
         if groups:
@@ -82,7 +108,7 @@ def vytashit_arhiv(txt):
     return years
 
 def skachat_arhiv():
-    for put in ('/api/v1/archive', '/api/v1/variant/archive', '/api/v1/kim/archive'):
+    for put in ('/api/v1/archive', '/api/v1/variant/archive', '/api/v1/kim/archive', '/api/v1/variant/all'):
         try:
             t = skachat(put).strip()
             if t.startswith('[') or t.startswith('{'):
@@ -101,27 +127,32 @@ def skachat_arhiv():
             urls.append(m.group(1))
     chunks = []
     i = 0
-    while i < len(urls) and i < 14:
+    while i < len(urls) and i < 40:
         try:
             c = skachat(urls[i])
-            chunks.append(c)
-            for m in re.finditer(r'["\']([^"\']*archive[^"\']*\.js)["\']', c, re.IGNORECASE):
+            chunks.append((urls[i], c))
+            for m in re.finditer(r'["\'](\.?/?(?:assets/)?[A-Za-z0-9_\-]+\.js)["\']', c):
                 u = m.group(1)
                 if u.startswith('./'):
                     u = '/assets/' + u[2:]
                 elif not u.startswith('/'):
                     u = '/assets/' + u
-                if u not in urls:
+                if u not in urls and len(urls) < 40:
                     urls.append(u)
         except Exception:
             pass
         i += 1
-    for c in chunks:
-        if 'Варианты за 202' in c or 'Открытые пробники' in c:
+    best = []
+    best_cnt = 0
+    for u, c in chunks:
+        if ('Варианты за 202' in c) or ('Открытые пробники' in c) or ('variant?kim=' in c):
             res = vytashit_arhiv(c)
-            if res:
-                return res
-    return []
+            cnt = sum(len(g['items']) for y in res for g in y['groups'])
+            if cnt > best_cnt:
+                best = res
+                best_cnt = cnt
+                print('Nashli arhiv v ' + u + ': ' + str(cnt) + ' variantov')
+    return best
 
 def main():
     if not os.path.exists(papka):
@@ -144,13 +175,13 @@ def main():
             with open(os.path.join(papka, 'archive.json'), 'w', encoding='utf-8') as f:
                 json.dump(arh, f, ensure_ascii=False, separators=(',', ':'))
             k = sum(len(g['items']) for y in arh for g in y['groups'])
-            print('Arhiv: ' + str(k) + ' variantov')
+            print('Arhiv sohranen: ' + str(k) + ' variantov')
         else:
-            print('Arhiv ne naiden v JS, budet ispolzovatsya GAS')
+            print('Arhiv ne naiden v JS')
     except Exception as err:
         print('Oshibka arhiva: ' + str(err))
 
-    print('Gotovo! Vsego zadach: ' + str(vsego) + '. Teper sdelaite Commit i Push v GitHub.')
+    print('Gotovo! Vsego zadach: ' + str(vsego))
 
 if __name__ == '__main__':
     main()
