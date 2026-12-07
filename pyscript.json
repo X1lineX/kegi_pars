@@ -1,6 +1,7 @@
 {
   "files": {
     "./py/config.py": "./config.py",
+    "./py/log.py": "./log.py",
     "./py/storage.py": "./storage.py",
     "./py/cloud.py": "./cloud.py",
     "./py/sample_data.py": "./sample_data.py",

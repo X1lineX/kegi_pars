@@ -59,6 +59,26 @@
     <img id="lightboxImg" class="lightbox-img" src="" alt="Изображение"/>
   </div>
 
+  
+  <div class="secret-console" id="secretConsoleModal">
+    <div class="secret-console-head">
+      <strong>Консоль отладки (скрытая)</strong>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn btn-sm" id="dbgTestGas">Тест GAS</button>
+        <button class="btn btn-sm" id="dbgTestNum1">Тест №1</button>
+        <button class="btn btn-sm" id="dbgTestArch">Тест Архива</button>
+        <button class="btn btn-sm btn-primary" id="dbgCopyLog">Копировать лог</button>
+        <button class="btn btn-sm" id="dbgClearLog">Очистить</button>
+        <button class="btn btn-sm btn-danger" id="dbgClose">✕</button>
+      </div>
+    </div>
+    <div class="secret-console-gas">
+      <input id="dbgGasInput" class="kege-input" style="flex:1;min-width:220px;font-size:12.5px;padding:5px 8px;" placeholder="GAS URL (https://script.google.com/macros/s/.../exec)"/>
+      <button class="btn btn-sm btn-primary" id="dbgSaveGas">Сохранить URL</button>
+    </div>
+    <pre class="secret-console-body" id="secretConsoleBody">(Лог пуст)</pre>
+  </div>
+
   <div class="toast-container" id="toastContainer"></div>
 
   <script type="mpy" src="py/app.py" config="pyscript.json"></script>

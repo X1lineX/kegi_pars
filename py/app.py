@@ -3,12 +3,15 @@ import time
 from pyscript import document, window
 from pyscript.ffi import create_proxy
 
+import config
 import storage
 import cloud
 import parser
 import views
+import log
 
 tek_ekran = 'home'
+kliki_logo = []
 
 def primenit_temu(t):
     document.documentElement.setAttribute('data-theme', t)
@@ -32,6 +35,40 @@ def toast(s):
             pass
     asyncio.create_task(ubrat())
 
+def otkrit_konsol(force=None):
+    m = document.getElementById('secretConsoleModal')
+    if not m:
+        return
+    otkr = m.classList.contains('open')
+    nxt = force if isinstance(force, bool) else (not otkr)
+    if nxt:
+        m.classList.add('open')
+        inp = document.getElementById('dbgGasInput')
+        if inp:
+            inp.value = cloud.dai_url()
+        log.obnovit_dom()
+    else:
+        m.classList.remove('open')
+
+def kopirovat_log():
+    txt = log.ves_tekst() or '(пусто)'
+    try:
+        window.navigator.clipboard.writeText(txt)
+        toast('Лог скопирован')
+        return
+    except Exception:
+        pass
+    try:
+        ta = document.createElement('textarea')
+        ta.value = txt
+        document.body.appendChild(ta)
+        ta.select()
+        document.execCommand('copy')
+        ta.remove()
+        toast('Лог скопирован')
+    except Exception:
+        toast('Выделите и скопируйте текст вручную')
+
 def pererisovat():
     box = document.getElementById('appView')
     if not box:
@@ -49,6 +86,7 @@ def pererisovat():
 def pereiti(ekran, n=None):
     global tek_ekran
     tek_ekran = ekran
+    log.info('ROUTE -> ' + str(ekran) + (' num=' + str(n) if n is not None else ''))
     btns = document.querySelectorAll('.kege-nav-btn')
     for i in range(btns.length):
         b = btns.item(i)
@@ -78,7 +116,8 @@ async def zagruzit_arhiv_live(refresh=False):
             for g in y.get('groups', []):
                 vsego += len(g.get('items', []))
         views.sost_arh['info'] = 'Доступно вариантов: ' + str(vsego)
-    except Exception:
+    except Exception as err:
+        log.oshibka('zagruzit_arhiv_live: ' + str(err))
         views.sost_arh['info'] = 'Показаны основные варианты'
     views.sost_arh['loading'] = False
     pererisovat()
@@ -101,7 +140,8 @@ async def zagruzit_zadachi_nom(n, page=1, refresh=False):
         views.sost_zad['tasks'] = res['tasks']
         views.sost_zad['total'] = res.get('total', len(res['tasks']))
         views.sost_zad['info'] = 'Найдено заданий: ' + str(views.sost_zad['total'])
-    except Exception:
+    except Exception as err:
+        log.oshibka('zagruzit_zadachi_nom: ' + str(err))
         views.sost_zad['tasks'] = []
         views.sost_zad['total'] = 0
         views.sost_zad['info'] = 'Не удалось загрузить задания. Попробуйте обновить страницу.'
@@ -117,7 +157,8 @@ async def zagruzit_zadachu_id(tid):
         views.sost_zad['total'] = len(views.sost_zad['tasks'])
         views.sost_zad['page'] = 1
         views.sost_zad['info'] = 'Найдена задача № ' + str(tid) if views.sost_zad['tasks'] else 'Задача не найдена'
-    except Exception:
+    except Exception as err:
+        log.oshibka('zagruzit_zadachu_id: ' + str(err))
         views.sost_zad['tasks'] = []
         views.sost_zad['total'] = 0
         views.sost_zad['info'] = 'Задача с таким номером не найдена'
@@ -137,6 +178,7 @@ async def zapustit_timer():
 async def otkrit_kim(kim):
     global tek_ekran
     tek_ekran = 'station'
+    log.info('OPEN KIM ' + str(kim))
     btns = document.querySelectorAll('.kege-nav-btn')
     for i in range(btns.length):
         b = btns.item(i)
@@ -155,7 +197,9 @@ async def otkrit_kim(kim):
         res = await parser.zagruzit_kim(kim)
         views.sost_st['title'] = res['title']
         views.sost_st['tasks'] = res['tasks']
-    except Exception:
+        log.ok('KIM LOADED tasks=' + str(len(res['tasks'])) + ' live=' + str(res['live']))
+    except Exception as err:
+        log.oshibka('otkrit_kim: ' + str(err))
         views.sost_st['tasks'] = []
         toast('Не удалось загрузить вариант')
     views.sost_st['loading'] = False
@@ -174,8 +218,8 @@ async def sinh_oblako():
         a = await cloud.poluchit_progres()
         if isinstance(a, dict) and a.get('ok') and a.get('data'):
             storage.sliyanie_solved(a['data'])
-    except Exception:
-        pass
+    except Exception as err:
+        log.oshibka('sinh_oblako: ' + str(err))
 
 async def otkrit_prosmotr_faila(f):
     m = document.getElementById('filePreviewModal')
@@ -192,7 +236,8 @@ async def otkrit_prosmotr_faila(f):
     try:
         txt = await parser.zagruzit_tekst_faila(f)
         pre.textContent = txt or '(Файл пуст)'
-    except Exception:
+    except Exception as err:
+        log.oshibka('preview file: ' + str(err))
         pre.textContent = 'Предпросмотр недоступен — нажмите «Скачать» выше.'
 
 async def podgruzit_kom(tid):
@@ -205,8 +250,15 @@ async def podgruzit_kom(tid):
             el = document.querySelector('[data-comments-list="' + str(tid) + '"]')
             if el:
                 el.innerHTML = views.html_kommentov(r['comments'])
-    except Exception:
-        pass
+    except Exception as err:
+        log.oshibka('podgruzit_kom: ' + str(err))
+
+async def dbg_ping_gas():
+    try:
+        r = await cloud.ping()
+        log.ok('PING RESULT: ' + str(r))
+    except Exception as err:
+        log.oshibka('PING FAIL: ' + str(err))
 
 def obrab_klik(e):
     t = e.target
@@ -229,8 +281,42 @@ def obrab_klik(e):
     eid = el.id or ''
 
     if eid == 'brandHomeBtn':
+        now = time.time()
+        kliki_logo.append(now)
+        while kliki_logo and now - kliki_logo[0] > 3.0:
+            kliki_logo.pop(0)
+        if len(kliki_logo) >= 5:
+            kliki_logo.clear()
+            otkrit_konsol()
+            return
         pereiti('home')
         return
+
+    if eid == 'dbgClose':
+        otkrit_konsol(False)
+        return
+    if eid == 'dbgClearLog':
+        log.ochistit()
+        return
+    if eid == 'dbgCopyLog':
+        kopirovat_log()
+        return
+    if eid == 'dbgTestGas':
+        asyncio.create_task(dbg_ping_gas())
+        return
+    if eid == 'dbgTestNum1':
+        asyncio.create_task(zagruzit_zadachi_nom(1, 1, True))
+        return
+    if eid == 'dbgTestArch':
+        asyncio.create_task(zagruzit_arhiv_live(True))
+        return
+    if eid == 'dbgSaveGas':
+        u = str(document.getElementById('dbgGasInput').value).strip()
+        storage.sohr_nastr({'gasUrl': u})
+        log.ok('GAS URL sohranen: ' + (u[:50] + '...' if len(u) > 50 else u))
+        toast('GAS URL сохранён')
+        return
+
     if eid == 'themeToggleBtn':
         cur = document.documentElement.getAttribute('data-theme')
         nxt = 'light' if cur == 'dark' else 'dark'
@@ -484,14 +570,23 @@ def obrab_paste(e):
     if gid == 'station_active':
         sohr_tek_st()
 
+def obrab_klav(e):
+    if getattr(e, 'ctrlKey', False) and getattr(e, 'shiftKey', False) and str(getattr(e, 'code', '')) == 'KeyL':
+        e.preventDefault()
+        otkrit_konsol()
+
 def start():
+    log.info('START KEGE v' + config.versiya + ' | GAS=' + ('SET' if cloud.est_gas() else 'EMPTY'))
     primenit_temu(storage.dai_nastr().get('theme', 'light'))
     document.body.addEventListener('click', create_proxy(obrab_klik))
     document.body.addEventListener('change', create_proxy(obrab_change))
     document.body.addEventListener('paste', create_proxy(obrab_paste))
+    window.addEventListener('keydown', create_proxy(obrab_klav))
     asyncio.create_task(zapustit_timer())
     if cloud.est_gas():
         asyncio.create_task(sinh_oblako())
+    if str(window.location.hash) == '#debug':
+        otkrit_konsol(True)
     pereiti('home')
 
 start()

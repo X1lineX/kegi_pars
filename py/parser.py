@@ -1,9 +1,11 @@
 import asyncio
 import json
+import time
 import config
 import storage
 import cloud
 import sample_data
+import log
 
 try:
     from pyscript import document, window, fetch
@@ -188,7 +190,7 @@ def html_setki(zadacha, gid, sohr=''):
         '<div class="kege-answer-grid-wrap" data-grid-wrap="' + ekr(gid) + '" data-cols="' + str(sp['stolb']) + '">'
         '<table class="kege-answer-table"><thead>' + th + '</thead><tbody>' + tb + '</tbody></table>'
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">'
-        '<span class="kege-answer-hint">Вставка нескольких чисел/строк работает через Ctrl+V</span>' + kn +
+        '<span class="kege-answer-hint">Можно вставить сразу несколько значений через Ctrl+V</span>' + kn +
         '</div></div>'
     )
 
@@ -326,14 +328,21 @@ def render_math(root):
                     res += '\\(' + parts[j]
             el.innerHTML = res
 
+async def _raw_fetch_json(url):
+    r = await fetch(url)
+    if not r.ok:
+        raise Exception('HTTP ' + str(r.status))
+    txt = await r.text()
+    return json.loads(str(txt))
+
 async def fetch_json_safe(url, sec=12):
     if fetch is None:
         raise Exception('fetch nedostupen')
-    r = await asyncio.wait_for(fetch(url), sec)
-    if not r.ok:
-        raise Exception('HTTP ' + str(r.status))
-    txt = str(await asyncio.wait_for(r.text(), sec))
-    return json.loads(txt)
+    t0 = time.time()
+    d = await asyncio.wait_for(_raw_fetch_json(url), sec)
+    ms = int((time.time() - t0) * 1000)
+    log.ok('FETCH ' + str(ms) + 'ms -> ' + url[:90])
+    return d
 
 def filtr_kusok(raw, num, page, limit, diff, only_files, q):
     filtr = []
@@ -364,6 +373,7 @@ async def zapros_api(put):
     k = 'api:' + put
     c = storage.dai_kesh(k)
     if c is not None:
+        log.info('CACHE HIT ' + put)
         return c
 
     full = config.sait + put
@@ -371,22 +381,27 @@ async def zapros_api(put):
 
     if fetch is not None:
         try:
-            d = await fetch_json_safe(full, 5)
+            log.info('TRY DIRECT ' + full)
+            d = await fetch_json_safe(full, 6)
             rezhim = 'direct'
             storage.pishi_kesh(k, d)
             return d
-        except Exception:
-            pass
+        except Exception as err:
+            log.oshibka('DIRECT FAIL ' + put + ': ' + str(err))
 
     if gas and fetch is not None:
         try:
-            d = await fetch_json_safe(gas + '?action=proxy_api&endpoint=' + cloud.zakod(put), 18)
+            log.info('TRY GAS proxy_api ' + put)
+            d = await fetch_json_safe(gas + '?action=proxy_api&endpoint=' + cloud.zakod(put), 20)
             if isinstance(d, dict) and d.get('ok') and 'data' in d:
                 rezhim = 'gas_proxy'
                 storage.pishi_kesh(k, d['data'])
                 return d['data']
-        except Exception:
-            pass
+            log.oshibka('GAS proxy_api bad response: ' + str(d)[:160])
+        except Exception as err:
+            log.oshibka('GAS proxy_api FAIL ' + put + ': ' + str(err))
+    else:
+        log.info('GAS URL ne zadan (propusk)')
 
     if fetch is not None:
         proksi = [
@@ -395,48 +410,55 @@ async def zapros_api(put):
         ]
         for u in proksi:
             try:
-                d = await fetch_json_safe(u, 8)
+                log.info('TRY RELAY ' + u[:65])
+                d = await fetch_json_safe(u, 9)
                 rezhim = 'cors_relay'
                 storage.pishi_kesh(k, d)
                 return d
-            except Exception:
-                pass
+            except Exception as err:
+                log.oshibka('RELAY FAIL: ' + str(err))
 
     rezhim = 'offline'
-    raise Exception('Нет связи с kompege.ru.')
+    raise Exception('Нет связи с kompege.ru')
 
 async def zagruzit_stranicu(n, page=1, limit=15, diff='all', only_files=False, q='', refresh=False):
     global rezhim
     num = int(n)
     ck = 'static_num_' + str(num)
+    log.info('LOAD TASKS num=' + str(num) + ' page=' + str(page) + ' refresh=' + str(refresh))
 
     if not refresh:
         c = storage.dai_kesh(ck)
         if isinstance(c, list):
             sp, tot = filtr_kusok(c, num, page, limit, diff, only_files, q)
+            log.ok('TASKS FROM MEM CACHE: ' + str(len(sp)) + '/' + str(tot))
             return {'live': True, 'mode': 'local_data', 'total': tot, 'tasks': sp}
 
         if fetch is not None:
             try:
-                d = await fetch_json_safe('./data/num_' + str(num) + '.json', 4)
+                log.info('TRY STATIC ./data/num_' + str(num) + '.json')
+                d = await fetch_json_safe('./data/num_' + str(num) + '.json', 5)
                 if isinstance(d, list) and len(d) > 0:
                     rezhim = 'direct'
                     storage.pishi_kesh(ck, d)
                     sp, tot = filtr_kusok(d, num, page, limit, diff, only_files, q)
+                    log.ok('TASKS FROM STATIC data/: ' + str(len(sp)) + '/' + str(tot))
                     return {'live': True, 'mode': 'local_data', 'total': tot, 'tasks': sp}
-            except Exception:
-                pass
+            except Exception as err:
+                log.info('STATIC data/ miss num=' + str(num) + ': ' + str(err))
 
     if fetch is not None:
         try:
-            raw = await fetch_json_safe(config.sait + '/api/v1/task/number/' + str(num), 6)
+            log.info('TRY DIRECT kompege num=' + str(num))
+            raw = await fetch_json_safe(config.sait + '/api/v1/task/number/' + str(num), 7)
             if isinstance(raw, list) and len(raw) > 0:
                 rezhim = 'direct'
                 storage.pishi_kesh(ck, raw)
                 sp, tot = filtr_kusok(raw, num, page, limit, diff, only_files, q)
+                log.ok('TASKS FROM DIRECT: ' + str(len(sp)) + '/' + str(tot))
                 return {'live': True, 'mode': 'direct', 'total': tot, 'tasks': sp}
-        except Exception:
-            pass
+        except Exception as err:
+            log.oshibka('DIRECT num=' + str(num) + ' FAIL: ' + str(err))
 
     gas = cloud.dai_url()
     if gas and fetch is not None:
@@ -449,7 +471,8 @@ async def zagruzit_stranicu(n, page=1, limit=15, diff='all', only_files=False, q
                 '&q=' + cloud.zakod(q) +
                 '&refresh=' + ('1' if refresh else '0')
             )
-            d = await fetch_json_safe(u, 20)
+            log.info('TRY GAS tasks_page num=' + str(num))
+            d = await fetch_json_safe(u, 22)
             if isinstance(d, dict) and d.get('ok') and isinstance(d.get('tasks'), list):
                 rezhim = 'gas_proxy'
                 sp = []
@@ -457,45 +480,60 @@ async def zagruzit_stranicu(n, page=1, limit=15, diff='all', only_files=False, q
                     z = norm_zadacha(x, num)
                     if z:
                         sp.append(z)
+                log.ok('TASKS FROM GAS: ' + str(len(sp)) + '/' + str(d.get('total', 0)))
                 return {'live': True, 'mode': 'gas_proxy', 'total': int(d.get('total', len(sp))), 'tasks': sp}
-        except Exception:
-            pass
+            log.oshibka('GAS tasks_page bad resp: ' + str(d)[:180])
+        except Exception as err:
+            log.oshibka('GAS tasks_page FAIL: ' + str(err))
+    else:
+        log.oshibka('GAS URL pust — propusk GAS tasks_page')
 
     sp = []
     for x in sample_data.po_nomeru(num):
         z = norm_zadacha(x, num)
         if z:
             sp.append(z)
+    log.oshibka('FALLBACK TO OFFLINE SAMPLE DATA (' + str(len(sp)) + ')')
     return {'live': False, 'mode': 'offline', 'total': len(sp), 'tasks': sp}
 
 async def zagruzit_arhiv(refresh=False):
     global rezhim
     k = 'archive_live'
+    log.info('LOAD ARCHIVE refresh=' + str(refresh))
     if not refresh:
         c = storage.dai_kesh(k)
         if c:
+            log.ok('ARCHIVE FROM MEM CACHE')
             return {'live': True, 'years': c}
         if fetch is not None:
             try:
-                d = await fetch_json_safe('./data/archive.json', 4)
+                log.info('TRY STATIC ./data/archive.json')
+                d = await fetch_json_safe('./data/archive.json', 5)
                 if isinstance(d, list) and len(d) > 0:
                     rezhim = 'direct'
                     storage.pishi_kesh(k, d)
+                    log.ok('ARCHIVE FROM STATIC data/: ' + str(len(d)) + ' years')
                     return {'live': True, 'years': d}
-            except Exception:
-                pass
+            except Exception as err:
+                log.info('STATIC archive.json miss: ' + str(err))
 
     gas = cloud.dai_url()
     if gas and fetch is not None:
         try:
-            d = await fetch_json_safe(gas + '?action=get_archive&refresh=' + ('1' if refresh else '0'), 20)
+            log.info('TRY GAS get_archive')
+            d = await fetch_json_safe(gas + '?action=get_archive&refresh=' + ('1' if refresh else '0'), 22)
             if isinstance(d, dict) and d.get('ok') and isinstance(d.get('years'), list) and len(d['years']) > 0:
                 rezhim = 'gas_proxy'
                 storage.pishi_kesh(k, d['years'])
+                log.ok('ARCHIVE FROM GAS: ' + str(len(d['years'])) + ' years')
                 return {'live': True, 'years': d['years']}
-        except Exception:
-            pass
+            log.oshibka('GAS get_archive bad resp: ' + str(d)[:180])
+        except Exception as err:
+            log.oshibka('GAS get_archive FAIL: ' + str(err))
+    else:
+        log.oshibka('GAS URL pust — propusk get_archive')
 
+    log.oshibka('ARCHIVE FALLBACK TO SAMPLE (10 variants)')
     return {'live': False, 'years': sample_data.arhiv}
 
 async def zagruzit_id(tid):
@@ -539,13 +577,18 @@ async def zagruzit_kim(kim):
                 spisok.append(z)
         return {'live': False, 'mode': 'offline', 'error': str(err), 'kim': s, 'title': fb['title'], 'tasks': spisok}
 
+async def _raw_fetch_text(url):
+    r = await fetch(url)
+    if not r.ok:
+        raise Exception('HTTP ' + str(r.status))
+    return str(await r.text())
+
 async def zagruzit_tekst_faila(f):
     try:
-        r = await asyncio.wait_for(fetch(f['url']), 6)
-        if r.ok:
-            return str(await asyncio.wait_for(r.text(), 6))[:15000]
-    except Exception:
-        pass
+        t = await asyncio.wait_for(_raw_fetch_text(f['url']), 6)
+        return t[:15000]
+    except Exception as err:
+        log.oshibka('FILE DIRECT FAIL: ' + str(err))
     gas = cloud.dai_url()
     rp = f.get('rawPath', '')
     if gas and rp.startswith('/') and fetch is not None:

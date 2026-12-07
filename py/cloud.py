@@ -1,6 +1,7 @@
 import asyncio
 import json
 import storage
+import log
 
 try:
     from pyscript import fetch, window
@@ -19,34 +20,54 @@ def dai_url():
 def est_gas():
     return len(dai_url()) > 0
 
+async def _fetch_get(u):
+    r = await fetch(u)
+    if not r.ok:
+        raise Exception('HTTP ' + str(r.status))
+    t = await r.text()
+    return json.loads(str(t))
+
+async def _fetch_post(u, body_str):
+    r = await fetch(
+        u,
+        method='POST',
+        headers={'Content-Type': 'text/plain;charset=utf-8'},
+        body=body_str
+    )
+    if not r.ok:
+        raise Exception('HTTP ' + str(r.status))
+    t = await r.text()
+    return json.loads(str(t))
+
 async def zapros_get(d):
     u = dai_url()
     if not u:
-        raise Exception('net GAS url')
+        raise Exception('GAS URL пуст')
     a = []
     for k in d:
         a.append(zakod(k) + '=' + zakod(d[k]))
-    r = await asyncio.wait_for(fetch(u + '?' + '&'.join(a)), 15)
-    if not r.ok:
-        raise Exception('HTTP ' + str(r.status))
-    return json.loads(str(await asyncio.wait_for(r.text(), 15)))
+    full = u + '?' + '&'.join(a)
+    log.info('GAS GET action=' + str(d.get('action', '')))
+    try:
+        res = await asyncio.wait_for(_fetch_get(full), 18)
+        log.ok('GAS GET ok action=' + str(d.get('action', '')))
+        return res
+    except Exception as err:
+        log.oshibka('GAS GET fail action=' + str(d.get('action', '')) + ': ' + str(err))
+        raise err
 
 async def zapros_post(d):
     u = dai_url()
     if not u:
-        raise Exception('net GAS url')
-    r = await asyncio.wait_for(
-        fetch(
-            u,
-            method='POST',
-            headers={'Content-Type': 'text/plain;charset=utf-8'},
-            body=json.dumps(d)
-        ),
-        15
-    )
-    if not r.ok:
-        raise Exception('HTTP ' + str(r.status))
-    return json.loads(str(await asyncio.wait_for(r.text(), 15)))
+        raise Exception('GAS URL пуст')
+    log.info('GAS POST action=' + str(d.get('action', '')))
+    try:
+        res = await asyncio.wait_for(_fetch_post(u, json.dumps(d)), 18)
+        log.ok('GAS POST ok action=' + str(d.get('action', '')))
+        return res
+    except Exception as err:
+        log.oshibka('GAS POST fail action=' + str(d.get('action', '')) + ': ' + str(err))
+        raise err
 
 async def ping():
     return await zapros_get({'action': 'ping'})
@@ -65,15 +86,6 @@ async def sohranit_progres(d, imya=''):
         'bookmarks': d.get('bookmarks', {})
     })
 
-async def spisok_svoih():
-    return await zapros_get({'action': 'list_custom_tasks'})
-
-async def sohranit_svoyu(zadacha):
-    return await zapros_post({'action': 'save_custom_task', 'task': zadacha})
-
-async def udalit_svoyu(tid):
-    return await zapros_post({'action': 'delete_custom_task', 'id': tid})
-
 async def poluchit_kom(tid):
     return await zapros_get({'action': 'get_comments', 'taskId': str(tid)})
 
@@ -85,12 +97,3 @@ async def dobavit_kom(tid, avtor, tekst, kod=''):
         'text': tekst,
         'code': kod
     })
-
-async def spisok_dz():
-    return await zapros_get({'action': 'list_homework'})
-
-async def sohranit_dz(domashka):
-    return await zapros_post({'action': 'save_homework', 'homework': domashka})
-
-async def udalit_dz(did):
-    return await zapros_post({'action': 'delete_homework', 'id': did})

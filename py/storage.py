@@ -46,6 +46,9 @@ baza = {
     'kesh': {}
 }
 
+if config.gas_url_def and not baza['settings'].get('gasUrl'):
+    baza['settings']['gasUrl'] = config.gas_url_def
+
 def dai_nastr():
     return baza['settings']
 
